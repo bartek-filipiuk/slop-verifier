@@ -1,0 +1,18 @@
+{
+  "description": "Workshop mockups: one brief (a car repair shop), three models, several stages. Public pages and public source.",
+  "repo": "https://github.com/bartek-filipiuk/warsztat-makiety",
+  "sha": "85190a0339a68a3657edf078248df3921c384d68",
+  "baseUrl": "https://bartek-filipiuk.github.io/warsztat-makiety/",
+  "builds": [
+    { "id": "fable", "label": "Fable 5.1 · v1", "note": "raw build" },
+    { "id": "fable-v2", "label": "Fable 5.1 · v2", "note": "after a grid/a11y design verifier" },
+    { "id": "opus", "label": "Opus 5.5 · v1", "note": "raw build" },
+    { "id": "opus-v2", "label": "Opus 5.5 · v2", "note": "after a grid/a11y design verifier" },
+    { "id": "opus-v3", "label": "Opus 5.5 · v3", "note": "de-slopped with the audit list the rules came from" },
+    { "id": "astra", "label": "gpt-6-astra · v1", "note": "raw build, no browser" },
+    { "id": "astra-v2", "label": "gpt-6-astra · v2", "note": "after a grid/a11y design verifier" },
+    { "id": "bury-klasyczna", "label": "Fable 5.1 · barber classic", "note": "different brief (barber shop)" },
+    { "id": "bury-odjechana", "label": "Fable 5.1 · barber wild", "note": "different brief (barber shop)" }
+  ],
+  "beforeAfter": [["opus", "opus-v3"], ["fable", "fable-v2"]]
+}
