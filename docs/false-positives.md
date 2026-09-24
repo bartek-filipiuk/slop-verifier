@@ -1,0 +1,24 @@
+# False positives register
+
+Every rule in slop-verifier is a heuristic. This file records reported false alarms and what was
+decided, so thresholds change for a reason and the same case is not argued twice.
+
+Decisions: **threshold** (rule changed), **exception** (legitimate; use `exceptions` in
+`slop.config.*` or `data-slop-ignore`), **off** (rule removed from a preset), **won't fix**.
+
+| Date | Rule | Case | Decision |
+|---|---|---|---|
+| 2026-09 | `glassmorphism` | Blurred sticky header, nav, `[role=banner]` and mobile sticky CTA bar | threshold: site chrome is exempt in both the DOM and the source runner (regression fixture `tests/fixtures/source/boilerplate-theme.css`) |
+| 2026-09 | `glassmorphism` | `dialog::backdrop { backdrop-filter: blur() }` behind a modal (benchmark: astra) | threshold: `::backdrop` is exempt like site chrome |
+| 2026-09 | `icon-card-grid` | Accordion list of services with a trailing chevron icon in every row | threshold: the icon must precede the heading, and at least two cards must sit side by side |
+| 2026-09 | `unsourced-stat` | Phone numbers and postcodes set in large type ("782 512 391", "01-864") | threshold: digit groups of 7+ digits without a unit are not stats |
+| 2026-09 | `system-font-only` | `ui-monospace` stack used for small technical labels | threshold: monospace generics are no longer system faces for this rule |
+| 2026-09 | (none) | Em and en dashes in Polish copy | won't add a rule: in Polish they are correct typography |
+| 2026-09 | `cream-background` | Bakeries, cafés, paper and craft businesses | exception: P3 only, documented in the rule's `falsePositives` |
+| 2026-09 | `accent-word` | Editorial brands that use italic emphasis as identity | exception with the brandbook reference |
+
+## Reporting a false positive
+
+Open an issue with: the rule id, the URL or a minimal HTML/CSS snippet, the evidence line from
+`report.json`, and why the pattern is deliberate here. Screenshots help. Please do not paste private
+client material.

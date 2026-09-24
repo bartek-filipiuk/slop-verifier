@@ -1,0 +1,76 @@
+name: slop-verifier
+description: Flag generic, template-like "AI slop" patterns in web pages and upload the result to code scanning (SARIF).
+author: Bartek Filipiuk
+branding:
+  icon: eye
+  color: orange
+inputs:
+  target:
+    description: Directory, .html file or URL to scan. Directories are scanned without a browser.
+    required: false
+    default: "."
+  src:
+    description: Extra source directories (comma separated) to scan together with a URL target.
+    required: false
+    default: ""
+  fail-on:
+    description: P1, P2, P3 or none.
+    required: false
+    default: P1
+  format:
+    description: Report formats (comma separated) written to the output directory.
+    required: false
+    default: sarif,md
+  config:
+    description: Path to slop.config.{json,yaml,mjs}. Empty = discovered from the working directory.
+    required: false
+    default: ""
+  upload-sarif:
+    description: Upload report.sarif to GitHub code scanning (needs security-events write permission).
+    required: false
+    default: "true"
+outputs:
+  report-dir:
+    description: Directory with report.* files.
+    value: ${{ steps.run.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - id: run
+      shell: bash
+      env:
+        SV_TARGET: ${{ inputs.target }}
+        SV_SRC: ${{ inputs.src }}
+        SV_FAIL_ON: ${{ inputs.fail-on }}
+        SV_FORMAT: ${{ inputs.format }}
+        SV_CONFIG: ${{ inputs.config }}
+      run: |
+        set +e
+        # Runs the copy of slop-verifier checked out with this action (pinned by the ref you use).
+        (cd "$GITHUB_ACTION_PATH/.." && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null) || exit 1
+        dir="${RUNNER_TEMP}/slop-verifier"
+        args=("$SV_TARGET" --format "$SV_FORMAT" --out "$dir" --fail-on "$SV_FAIL_ON")
+        [ -n "$SV_SRC" ] && args+=(--src "$SV_SRC")
+        [ -n "$SV_CONFIG" ] && args+=(--config "$SV_CONFIG")
+        node "$GITHUB_ACTION_PATH/../src/cli.js" "${args[@]}"
+        code=$?
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        [ -f "$dir/report.md" ] && cat "$dir/report.md" >> "$GITHUB_STEP_SUMMARY"
+        exit 0
+    - if: ${{ inputs.upload-sarif == 'true' && hashFiles(format('{0}/slop-verifier/report.sarif', runner.temp)) != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.run.outputs.dir }}/report.sarif
+        category: slop-verifier
+    - shell: bash
+      env:
+        SV_CODE: ${{ steps.run.outputs.code }}
+      run: |
+        if [ "$SV_CODE" != "0" ]; then
+          echo "slop-verifier exited with $SV_CODE (2 = findings at or above fail-on, 1 = error)"
+          exit "$SV_CODE"
+        fi
