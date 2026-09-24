@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Header blur fixture</title><style>
+body { margin: 0; font-family: Georgia, serif; }
+header { position: sticky; top: 0; backdrop-filter: blur(8px); background: rgba(255, 255, 255, .7); width: 300px; }
+nav .panel { backdrop-filter: blur(6px); background: rgba(255, 255, 255, .5); width: 200px; }
+[role=banner] .bar { backdrop-filter: blur(4px); background: rgba(0, 0, 0, .3); width: 200px; }
+.sticky-cta { position: fixed; bottom: 0; backdrop-filter: blur(8px); background: rgba(255, 255, 255, .6); width: 300px; }
+</style></head><body>
+<header><a href="#">Logo</a></header>
+<nav><div class="panel">Menu</div></nav>
+<div role="banner"><div class="bar">Banner</div></div>
+<main><h1>Warsztat stolarski</h1><p>Only site chrome is blurred here.</p></main>
+<div class="sticky-cta">Call us</div>
+</body></html>

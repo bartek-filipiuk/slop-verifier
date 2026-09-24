@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { verify } from '../../src/index.js'
+import { loadRuleset } from '../../src/ruleset.js'
+import { browserSkip, fixture, ROOT } from '../helpers.js'
+
+const skip = await browserSkip()
+const scan = (file, extra = {}) => verify({ target: fixture(`dom/${file}`), cwd: ROOT, configPath: false, viewports: ['desktop'], ...extra })
+const domOnly = (report, rule) => report.findings.filter((f) => f.rule === rule).flatMap((f) => f.evidence.filter((e) => e.via === 'dom'))
+
+test('slop.html: every DOM rule fires', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('slop.html')
+  const fired = new Set(report.findings.filter((f) => f.evidence.some((e) => e.via === 'dom')).map((f) => f.rule))
+  const domRules = loadRuleset().rules.filter((r) => r.kind.includes('dom')).map((r) => r.id)
+  assert.equal(domRules.length, 27)
+  for (const id of domRules) assert.ok(fired.has(id), `expected ${id}; fired: ${[...fired].join(', ')}`)
+  assert.equal(report.findings[0].rule, 'banned-font')
+  assert.equal(report.summary.exitCode, 2)
+  const e = domOnly(report, 'banned-font')[0]
+  assert.match(e.actual, /"Inter"/)
+  assert.ok(e.box && e.selector && e.viewport === 'desktop 1440x900')
+})
+
+test('clean.html: no P1/P2 (and nothing at all)', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('clean.html')
+  assert.deepEqual(report.findings.filter((f) => f.severity !== 'P3').map((f) => f.rule), [])
+  assert.equal(report.findings.length, 0)
+})
+
+test('header-blur.html: blurred header, nav, banner and sticky CTA are not glassmorphism', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('header-blur.html')
+  assert.equal(report.findings.filter((f) => f.rule === 'glassmorphism').length, 0)
+})
+
+test('pl-copy.html: Polish dashes, phone numbers, postcodes and "wg Google 2026" sources do not fire', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('pl-copy.html')
+  assert.deepEqual(report.findings.map((f) => f.rule), [])
+})
+
+test('data-slop-ignore, config exceptions and ignore.selectors are applied and reported', { skip, timeout: 120000 }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-ignore-'))
+  const cfg = path.join(dir, 'slop.config.json')
+  writeFileSync(cfg, JSON.stringify({
+    ignore: { selectors: ['#cookie-banner'] },
+    exceptions: [{ rule: 'cliche-copy', selector: 'h2', reason: 'Quoted from the client brief, kept on purpose' }],
+  }))
+  const { report } = await verify({ target: fixture('dom/ignore.html'), cwd: ROOT, configPath: cfg, viewports: ['desktop'] })
+  const dom = (rule) => domOnly(report, rule)
+  assert.ok(dom('purple-gradient').every((e) => /data-slop-ignore/.test(e.exception)) && dom('purple-gradient').length === 1)
+  assert.ok(dom('banned-font').every((e) => /data-slop-ignore/.test(e.exception)) && dom('banned-font').length === 1)
+  assert.equal(report.findings.find((f) => f.rule === 'cliche-copy').status, 'accepted')
+  assert.equal(report.findings.find((f) => f.rule === 'generic-cta'), undefined, 'ignore.selectors skips the cookie banner')
+  const ex = report.exceptions.find((e) => e.rule === 'cliche-copy')
+  assert.equal(ex.matched, 1)
+  assert.ok(report.exceptions.some((e) => e.origin === 'data-slop-ignore' && e.rule === 'purple-gradient'))
+})
+
+test('mobile viewport and stdin HTML', { skip, timeout: 120000 }, async () => {
+  const { report } = await verify({ target: '-', html: '<!doctype html><html><body style="font-family: Poppins, sans-serif"><main><h1>Hej</h1></main></body></html>', cwd: ROOT, configPath: false, viewports: ['mobile'] })
+  assert.equal(report.target.kind, 'stdin')
+  assert.deepEqual(report.scope.viewports.map((v) => v.name), ['mobile'])
+  assert.equal(report.findings[0].rule, 'banned-font')
+})

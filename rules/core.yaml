@@ -1,0 +1,470 @@
+# slop-verifier core ruleset.
+#
+# Every rule is a signal for review, not a verdict. Fields:
+#   id           stable kebab-case id (renames keep the old id in `aliases`)
+#   kind         dom | source | dom+source | visual
+#   severity     P1 (blocks) | P2 (fix or justify) | P3 (review)
+#   confidence   high | medium | low (how often the rule fires on a deliberate, justified design)
+#   title, why, fix, detect   human text; `detect` goes into SARIF help and the report
+#   sources      keys from rules/sources.yaml
+#   params       thresholds; DOM rules read them inside the page, source rules in Node
+#   implementation  where the detection lives: `dom: collect#<id>` (src/browser/collect.js),
+#                `source: builtin:<name>` (src/runners/source.js) or `source: { pattern, flags, ... }`
+#   falsePositives  known legitimate uses
+#   since        ruleset version that introduced the rule
+rulesetVersion: "2026.09"
+rules:
+  - id: banned-font
+    kind: dom+source
+    severity: P1
+    confidence: high
+    title: Typeface from the banlist
+    why: >-
+      The strongest single tell of generated pages and free templates: models converge on the same
+      handful of families (Inter, Space Grotesk, Geist, Playfair Display...). The banlist is an opinion
+      about overuse in generated pages, not about the quality of the typefaces.
+    fix: >-
+      Pick a pair that fits the business (material, era, tone) and is not on the list. System faces
+      belong only in the fallback part of the stack. If the brand really owns this face, record an
+      exception with the brandbook reference.
+    detect: >-
+      DOM: the first computed font-family of any element with its own text is on the banlist.
+      Source: the first family of a font declaration, every family in a Google Fonts css2 link, and
+      next/font/google imports.
+    sources: [ANT, KRB, ADC, SD, AISKILL, HN-FONTS]
+    params: { list: "fonts-banlist.json#banned" }
+    implementation: { dom: "collect#fonts", source: "builtin:fonts" }
+    falsePositives:
+      - The face is part of an existing brand identity (brandbook). Add an exception with the reason.
+    since: "2026.09"
+
+  - id: system-font-only
+    kind: dom
+    severity: P2
+    confidence: high
+    title: Only a system font stack
+    why: >-
+      Headings or body resolve to system-ui, Arial or Helvetica as the first family: the page has no
+      typographic identity. Anthropic's frontend guidance lists these as defaults to avoid.
+    fix: Load a deliberate pair; keep system faces as fallbacks only.
+    detect: The first computed family of a heading or of text inside main is a system/generic family.
+    sources: [ANT, CB]
+    params: { list: "fonts-banlist.json#system" }
+    implementation: { dom: "collect#fonts" }
+    falsePositives:
+      - Tools, dashboards and documentation where a native look is the point.
+    since: "2026.09"
+
+  - id: font-not-loaded
+    kind: dom
+    severity: P2
+    confidence: high
+    title: Declared web font did not load
+    why: >-
+      The first declared family is not available in document.fonts, so the page renders in a
+      fallback face: the most generic look possible, and not what the author reviewed.
+    fix: Check the font link or @font-face URLs, the subsets (latin-ext for Polish and other languages) and CSP.
+    detect: document.fonts.check() is false for the first declared family of a text element.
+    sources: [OWN]
+    params: { sample: "ąłż" }
+    implementation: { dom: "collect#fonts" }
+    falsePositives:
+      - Fonts blocked by the scanning environment (offline CI, strict egress).
+    since: "2026.09"
+
+  - id: grey-font
+    kind: dom+source
+    severity: P3
+    confidence: high
+    title: Grey-list typeface
+    why: >-
+      These faces are the usual "distinctive" recommendations in prompting guides and blog posts, so
+      models fall into them as soon as Inter is forbidden. Fine occasionally, a tell when reflexive.
+    fix: Use it only with a reason tied to the business, and never two grey-list faces together.
+    detect: Same as banned-font, against the grey list.
+    sources: [CB, "925", NOQ]
+    params: { list: "fonts-banlist.json#grey" }
+    implementation: { dom: "collect#fonts", source: "builtin:fonts" }
+    falsePositives:
+      - Monospace faces in genuinely technical content (code samples, data tables).
+    since: "2026.09"
+
+  - id: purple-gradient
+    kind: dom+source
+    severity: P2
+    confidence: medium
+    title: Purple, indigo or blue-violet gradient
+    why: >-
+      "Purple gradient on white" is the most recognised default of generated pages; it comes from
+      the training data, not from the brand.
+    fix: Use a flat surface or a photo from the brand's world; a gradient only between two documented brand tones.
+    detect: >-
+      A background gradient with at least two stops in the hue range (default 230-300 degrees,
+      saturation above 0.35); in source, hex stops in *-gradient() and Tailwind from-/to- utilities.
+    sources: [ANT, CB, PRG, "925"]
+    params: { hueMin: 230, hueMax: 300, minSaturation: 0.35, minStops: 2 }
+    implementation: { dom: "collect#purple-gradient", source: "builtin:gradients" }
+    falsePositives:
+      - The documented brand colour really is violet.
+    since: "2026.09"
+
+  - id: default-palette
+    kind: dom+source
+    severity: P2
+    confidence: high
+    title: Tailwind default indigo/violet as the brand colour
+    why: >-
+      Buttons and headings painted with the exact Tailwind defaults (indigo-500/600, violet-500/600,
+      purple-500/600) are the model's idea of a "modern button", not a brand decision.
+    fix: Take the primary colour from the client (logo, signage, material).
+    detect: >-
+      Computed background or text colour of links, buttons and h1-h3 equals one of the listed hex
+      values; in source, bg-/text-/border- utilities with those shades or the hex in a colour declaration.
+    sources: [PRG, TW]
+    params:
+      colors: ["#6366f1", "#4f46e5", "#8b5cf6", "#7c3aed", "#9333ea", "#a855f7"]
+    implementation:
+      dom: "collect#default-palette"
+      source:
+        pattern: '\b(?:bg|text|border)-(?:indigo|violet|purple)-(?:500|600)\b|(?:background(?:-color)?|(?<![\w-])color|--[\w-]*(?:primary|brand|accent)[\w-]*)\s*:\s*#(?:6366f1|4f46e5|8b5cf6|7c3aed|9333ea|a855f7)\b'
+        flags: gi
+    falsePositives:
+      - The brand colour happens to match a Tailwind default exactly (rare; record it).
+    since: "2026.09"
+
+  - id: gradient-text
+    kind: dom+source
+    severity: P2
+    confidence: high
+    title: Gradient-filled text
+    why: Decoration without meaning, typical for generated H1s and stat numbers; it also makes contrast hard to verify.
+    fix: Solid text colour; emphasise with weight, size or one accent colour.
+    detect: background-clip:text with a gradient on an element with text; in source, background-clip:text or bg-clip-text.
+    sources: [IMP, KRB]
+    params: {}
+    implementation:
+      dom: "collect#gradient-text"
+      source: { pattern: 'background-clip\s*:\s*text|\bbg-clip-text\b', flags: gi }
+    falsePositives:
+      - A single, documented logotype treatment.
+    since: "2026.09"
+
+  - id: glassmorphism
+    kind: dom+source
+    severity: P2
+    confidence: medium
+    title: Glassmorphism panels
+    why: Translucent blurred panels spread far beyond the contexts where they made sense.
+    fix: Opaque surfaces with a border or one shadow level. A blurred sticky header is fine and is not flagged.
+    detect: >-
+      backdrop-filter: blur() with a background alpha below 0.9 on an element narrower than 85% of
+      the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM
+      and source).
+    sources: [CBM, ADP, ADC]
+    params: { maxWidthRatio: 0.85, maxAlpha: 0.9 }
+    implementation:
+      dom: "collect#glassmorphism"
+      source: { pattern: 'backdrop-filter\s*:\s*blur\(|\bbackdrop-blur(?:-\w+)?\b', flags: g, exemptChrome: true }
+    falsePositives:
+      - Overlays on top of photos or video where the blur carries information (media controls).
+    since: "2026.09"
+
+  - id: emoji-icon
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Emoji used as icons
+    why: A shortcut instead of an icon system; emoji render differently on every OS and read as filler.
+    fix: Drop the icon, or use one consistent SVG set or a real photo.
+    detect: A heading, list item, button, link or short text starts with an emoji-presentation character.
+    sources: [FTN, KRB, SD]
+    params: { maxTextLength: 140 }
+    implementation: { dom: "collect#emoji-icon" }
+    falsePositives:
+      - Chat-like or playful brands where emoji are part of the voice (record it).
+    since: "2026.09"
+
+  - id: cliche-copy
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Cliché headline or lead copy
+    why: >-
+      Stock phrases ("Welcome to", "Transform your", "Unlock", "najwyższej jakości", "kompleksowe
+      usługi") are the average of every headline the model has seen and say nothing about this business.
+    fix: Say what the business does, for whom and where, with one concrete fact.
+    detect: A phrase from the explicit list (English and Polish) appears in h1-h3 or in the hero lead paragraph.
+    sources: ["925", SD, IMP]
+    params:
+      patterns:
+        - "\\b(welcome to|transform your|unlock (your|the)|elevate your|seamless(ly)?|revolutioni[sz]e|supercharge|empower(ing)? your|next[- ]level|game[- ]chang|cutting[- ]edge|state[- ]of[- ]the[- ]art|take your .{1,30} to the next level|your journey|in today'?s fast[- ]paced)"
+        - "witamy na (naszej )?stronie|witaj(cie)? w\\b|najwyższej jakości|kompleksow(e|a|y) (usług|obsług|rozwiąz)|na wyższy poziom|profesjonalizm i (pasj|doświadcz)|z pasją i|pasja i profesjonalizm|jesteśmy (liderem|najlepsi)|twój zaufany partner|szyte na miarę|innowacyjne rozwiązania|odkryj (moc|świat|magię)|przenieś .{1,30} na wyższy"
+      extraPhrases: []
+    implementation: { dom: "collect#cliche-copy" }
+    falsePositives:
+      - Quoted customer language or a deliberate ironic headline.
+    since: "2026.09"
+
+  - id: eyebrow-pill
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Pill badge above the headline
+    why: The default SaaS hero puts a rounded "New" / "Now in beta" pill right above the H1.
+    fix: Remove it; put real information (opening hours, price, address) next to the call to action or in the header.
+    detect: >-
+      A filled or bordered element 16-56px high, at most 6 words, with radius of at least half its
+      height, ending at most 220px above the H1 and overlapping it horizontally.
+    sources: [IMP, KRB, ADC]
+    params: { minHeight: 16, maxHeight: 56, maxWords: 6, maxGap: 220 }
+    implementation: { dom: "collect#eyebrow-pill" }
+    falsePositives:
+      - A real status badge (for example "Open now" computed from opening hours).
+    since: "2026.09"
+
+  - id: accent-word
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: One italic or serif accent word in a headline
+    why: '"Serif italic accent word inside a sans headline" is one of the most frequent patterns in the Krebs study.'
+    fix: Keep the headline in one face and style; emphasise with wording, or style the whole line.
+    detect: An em/i/span/strong/mark of 1-3 words inside h1/h2 that is italic or uses another family than the heading.
+    sources: [KRB, ADC]
+    params: { maxWords: 3 }
+    implementation: { dom: "collect#accent-word" }
+    falsePositives:
+      - Editorial brands whose identity is built on italic emphasis (record it with the brandbook reference).
+    since: "2026.09"
+
+  - id: icon-card-grid
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Grid of identical icon cards
+    why: Icon in a tinted square, title, one sentence, times three - the universal "features" block.
+    fix: A list with prices and durations, a photo per service, or one strong service with details.
+    detect: At least 3 same-class siblings of equal width (within 8px), each with a small icon (max 72px), a heading and a paragraph.
+    sources: [IMP, PRG, SD]
+    params: { minCards: 3, maxIconSize: 72, widthTolerance: 8 }
+    implementation: { dom: "collect#icon-card-grid" }
+    falsePositives:
+      - Genuine navigation tiles where the icon is the fastest way to recognise the target.
+    since: "2026.09"
+
+  - id: trusted-by
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: '"Trusted by" strip without verifiable detail'
+    why: A logo strip or client list with no project, date or link is unverifiable and often invented.
+    fix: Show 1-3 named references with what was done, when, and a link or photo; or drop the section.
+    detect: A short heading matching the phrase list whose section has no year, "project" wording or external link.
+    sources: [ADP, SHF]
+    params:
+      phrases: "(trusted by|as seen (in|on)|our clients|zaufali nam|zaufało nam|nasi klienci|współpracujemy z|wybrali nas)"
+    implementation: { dom: "collect#trusted-by" }
+    falsePositives:
+      - The references are verified elsewhere on the page (add the link).
+    since: "2026.09"
+
+  - id: unsourced-stat
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Big numbers without a source
+    why: Counters like "500+", "98%" or "10 years" in large type, with nothing to back them up.
+    fix: Keep only numbers from the brief and add their source and date in small text next to them.
+    detect: >-
+      At least two short numeric texts at 28px or more with +, %, k or a unit, in a section without
+      a source/date marker (source, according to, as of, wg, stan na, Google, a year).
+    sources: [KRB, SHF, ADC]
+    params: { minFontSize: 28, minCount: 2 }
+    implementation: { dom: "collect#unsourced-stat" }
+    falsePositives:
+      - Prices and opening hours set in large type (they are not stats; the rule skips most of them).
+    since: "2026.09"
+
+  - id: gradient-blob
+    kind: dom
+    severity: P3
+    confidence: medium
+    title: Decorative blurred blobs or orbs
+    why: The standard filler behind generated hero sections.
+    fix: Remove, or use a real photo or texture from the business.
+    detect: An absolutely positioned, content-free round shape of at least 160px with blur of 24px or more, or a radial gradient.
+    sources: [SD, ADP]
+    params: { minSize: 160, minBlur: 24 }
+    implementation: { dom: "collect#gradient-blob" }
+    falsePositives:
+      - Light effects that are part of a documented art direction.
+    since: "2026.09"
+
+  - id: neon-glow
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Neon glow shadows
+    why: Dark theme plus coloured glow "looks premium" because gaming and crypto pages dominated the training data.
+    fix: Neutral shadow or none; colour belongs on surfaces, not halos.
+    detect: Saturated box-shadow or text-shadow with blur of 16px or more on at least three elements.
+    sources: [FTN, IMP, ADC, SD]
+    params: { minBlur: 16, minCount: 3 }
+    implementation: { dom: "collect#neon-glow" }
+    falsePositives:
+      - Nightlife, gaming or music venues where neon is the actual material.
+    since: "2026.09"
+
+  - id: bento-grid
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Bento grid of rounded tiles
+    why: Everywhere since Apple product pages; on most "overused in 2026" lists.
+    fix: A real gallery or a list; bento only when the content really has different weights.
+    detect: A CSS grid with at least 5 children, 4 or more rounded (12px+), and at least two different column spans.
+    sources: [CBM, SD]
+    params: { minTiles: 5, minRounded: 4, minRadius: 12 }
+    implementation: { dom: "collect#bento-grid" }
+    falsePositives:
+      - Portfolios where tile size reflects project importance.
+    since: "2026.09"
+
+  - id: sparkle-icon
+    kind: dom
+    severity: P3
+    confidence: medium
+    title: Sparkle icon
+    why: Sparkles signal "AI magic" and add nothing for most businesses.
+    fix: Remove.
+    detect: Short text ending with a sparkle/star emoji, or a lucide sparkle(s) icon.
+    sources: [SD]
+    params: {}
+    implementation: { dom: "collect#sparkle-icon" }
+    falsePositives:
+      - Cleaning, jewellery or celebration businesses where sparkle is literal.
+    since: "2026.09"
+
+  - id: generic-cta
+    kind: dom
+    severity: P3
+    confidence: medium
+    title: Generic call to action
+    why: '"Learn more / Get started / Dowiedz się więcej" says nothing about the action the visitor takes.'
+    fix: Verb plus object - "Call 600 ...", "Book a service", "See the price list".
+    detect: The whole label of a link or button matches the generic list.
+    sources: [ADP]
+    params:
+      pattern: "^(learn more|get started|read more|discover more|find out more|dowiedz się więcej|czytaj więcej|zobacz więcej|sprawdź więcej|zacznij teraz|rozpocznij|więcej)$"
+      extraLabels: []
+    implementation: { dom: "collect#generic-cta" }
+    falsePositives:
+      - '"Read more" on a list of articles, where the article title is next to it.'
+    since: "2026.09"
+
+  - id: uniform-radius-shadow
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Same radius and shadow on everything
+    why: Identical rounded corners and one soft shadow on every box erase hierarchy.
+    fix: Two or three radius tokens by role (card, button, image); shadows only for things that float.
+    detect: 85% or more of at least 6 shadowed boxes share one radius (12px+) and shadow.
+    sources: [NOQ, "925", PRG]
+    params: { minCards: 6, share: 0.85, minRadius: 12 }
+    implementation: { dom: "collect#uniform-radius-shadow" }
+    falsePositives:
+      - Card-based product catalogues where uniformity is the point.
+    since: "2026.09"
+
+  - id: accent-stripe-card
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Rounded card with a thick coloured side stripe
+    why: One of the most recognisable signatures of generated cards.
+    fix: A plain card, or no card and more spacing.
+    detect: One border side of 3px+ clearly thicker than the others, on a rounded box containing a heading.
+    sources: [NOQ, IMP, HN]
+    params: { minStripe: 3 }
+    implementation: { dom: "collect#accent-stripe-card" }
+    falsePositives:
+      - Callouts in documentation (note/warning boxes).
+    since: "2026.09"
+
+  - id: initial-avatars
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Initial-letter avatar circles
+    why: Testimonials with round letter avatars instead of real people or a named source.
+    fix: Name the source (Google, date, first name) or use a customer photo with consent.
+    detect: At least two round boxes 28-96px wide containing only 1-3 letters and no image.
+    sources: [SD]
+    params: { minSize: 28, maxSize: 96, minCount: 2 }
+    implementation: { dom: "collect#initial-avatars" }
+    falsePositives:
+      - User lists in apps where initials are the real placeholder.
+    since: "2026.09"
+
+  - id: uniform-rhythm
+    kind: dom
+    severity: P3
+    confidence: low
+    title: One vertical rhythm for every section
+    why: The same large padding on every section (py-24 everywhere) means no rhythm at all.
+    fix: Tight for lists and FAQ, generous for the hero and the one signature section.
+    detect: All of at least 5 main sections share the same padding-top/bottom of 64px or more.
+    sources: [IMP, "925"]
+    params: { minSections: 5, minPadding: 64 }
+    implementation: { dom: "collect#uniform-rhythm" }
+    falsePositives:
+      - Very short pages with genuinely similar sections.
+    since: "2026.09"
+
+  - id: centered-everything
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Everything centred
+    why: A predictable hero-and-sections formula; long centred text is also harder to read.
+    fix: Left-align content; keep centring for one or two statement moments.
+    detect: 75% or more of at least 6 headings in main are centre-aligned.
+    sources: [ADP, PRG, ADC]
+    params: { minHeadings: 6, share: 0.75 }
+    implementation: { dom: "collect#centered-everything" }
+    falsePositives:
+      - Landing pages built as a single centred statement.
+    since: "2026.09"
+
+  - id: cream-background
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Default cream or beige page surface
+    why: The new reflexive "tasteful" surface of generated pages.
+    fix: Take the background from the brand palette; plain white is fine.
+    detect: The body/html/main background is light with R >= G >= B and R - B between 6 and 48.
+    sources: [SD, IMP-SLOP]
+    params: { minDiff: 6, maxDiff: 48, minRed: 225 }
+    implementation: { dom: "collect#cream-background" }
+    falsePositives:
+      - Bakeries, cafés, paper and craft businesses where cream is the material.
+    since: "2026.09"
+
+  - id: fade-up-everywhere
+    kind: dom+source
+    severity: P3
+    confidence: medium
+    title: Scroll reveal on every element
+    why: Motion for its own sake; one planned motion moment does more.
+    fix: One signature motion, everything else static, and respect prefers-reduced-motion.
+    detect: 8 or more elements with data-aos, data-reveal, .fade-up, .reveal or .animate-on-scroll hooks.
+    sources: ["925", CBM, CB]
+    params: { minCount: 8 }
+    implementation:
+      dom: "collect#fade-up-everywhere"
+      source: { pattern: 'data-aos=|data-reveal\b|\bclass(?:Name)?=["''][^"'']*\b(?:fade-?up|fade-?in-?up|reveal|animate-on-scroll)\b', flags: g, minCount: 8 }
+    falsePositives:
+      - Storytelling pages where the sequence is the content.
+    since: "2026.09"

@@ -1,0 +1,74 @@
+{
+  "name": "slop-verifier",
+  "version": "0.1.0",
+  "description": "Flags generic, template-like \"AI slop\" patterns in web pages (fonts, gradients, glass, cliché copy). A signal for review, not a verdict.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Bartek Filipiuk",
+  "keywords": [
+    "design",
+    "lint",
+    "ai-slop",
+    "css",
+    "playwright",
+    "sarif",
+    "accessibility"
+  ],
+  "bin": {
+    "slop-verifier": "src/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "rules",
+    "schemas",
+    "types",
+    "integrations",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:fast": "SLOP_SKIP_BROWSER=1 node --test \"tests/**/*.test.js\"",
+    "docs": "node scripts/gen-rules-doc.mjs",
+    "types": "tsc -p tsconfig.json",
+    "bench": "node bench/run.mjs",
+    "prepack": "npm run types"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.45.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.4",
+    "ajv": "^8.20.0",
+    "ajv-draft-04": "^1.0.0",
+    "ajv-formats": "^3.0.1",
+    "playwright": "^1.56.1",
+    "typescript": "^5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bartek-filipiuk/slop-verifier.git"
+  },
+  "homepage": "https://github.com/bartek-filipiuk/slop-verifier#readme",
+  "bugs": {
+    "url": "https://github.com/bartek-filipiuk/slop-verifier/issues"
+  }
+}

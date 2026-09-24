@@ -1,0 +1,465 @@
+{
+  "version": "2026.09",
+  "date": "2026-09-24",
+  "note": "An opinion about overuse in generated pages, not about the quality of the typefaces. Grey-list faces are the usual \"anti-slop\" recommendations, so models fall into them next.",
+  "banned": [
+    {
+      "family": "Inter",
+      "group": "ai-signature",
+      "sources": [
+        "KRB",
+        "SD",
+        "AISKILL",
+        "925",
+        "ANT"
+      ],
+      "note": "The default face of AI tools and starter kits; \"Inter used for everything\" is the most cited tell."
+    },
+    {
+      "family": "Space Grotesk",
+      "group": "ai-signature",
+      "sources": [
+        "ANT",
+        "KRB",
+        "ADC",
+        "AISKILL",
+        "ADP"
+      ],
+      "note": "The face models reach for when told to avoid Inter; Anthropic notes that models converge on it."
+    },
+    {
+      "family": "Geist",
+      "group": "ai-signature",
+      "sources": [
+        "KRB",
+        "ADC",
+        "SD"
+      ],
+      "note": "One of the three recurring faces in vibe-coded launch pages (with Space Grotesk and Instrument Serif)."
+    },
+    {
+      "family": "Instrument Serif",
+      "group": "ai-signature",
+      "sources": [
+        "KRB",
+        "ADC",
+        "SD"
+      ],
+      "note": "Mostly used as the one italic accent word inside a sans-serif headline."
+    },
+    {
+      "family": "Syne",
+      "group": "ai-signature",
+      "sources": [
+        "ADC",
+        "HN-FONTS"
+      ],
+      "note": "Listed among templated display fonts."
+    },
+    {
+      "family": "Fraunces",
+      "group": "ai-signature",
+      "sources": [
+        "ADC",
+        "HN-FONTS",
+        "CB"
+      ],
+      "note": "Listed among templated display fonts; also an old \"editorial\" recommendation that models pick up immediately."
+    },
+    {
+      "family": "Roboto",
+      "group": "ai-signature",
+      "sources": [
+        "ANT",
+        "AISKILL",
+        "ADP"
+      ],
+      "note": "On the \"never use\" list in Anthropic frontend guidance; top of Google Fonts popularity."
+    },
+    {
+      "family": "Open Sans",
+      "group": "ai-signature",
+      "sources": [
+        "ANT",
+        "AISKILL",
+        "ADP"
+      ],
+      "note": "On the \"never use\" list in Anthropic frontend guidance; top of Google Fonts popularity."
+    },
+    {
+      "family": "Lato",
+      "group": "ai-signature",
+      "sources": [
+        "ANT",
+        "AISKILL",
+        "ADP"
+      ],
+      "note": "On the \"never use\" list in Anthropic frontend guidance; top of Google Fonts popularity."
+    },
+    {
+      "family": "Poppins",
+      "group": "template",
+      "sources": [
+        "JW-POPPINS",
+        "GF"
+      ],
+      "note": "The go-to face of free templates; top 10 on Google Fonts."
+    },
+    {
+      "family": "Montserrat",
+      "group": "template",
+      "sources": [
+        "TYPEWOLF",
+        "GF"
+      ],
+      "note": "Default free substitute for Gotham / Proxima Nova; top 10 on Google Fonts."
+    },
+    {
+      "family": "Playfair Display",
+      "group": "template",
+      "sources": [
+        "JW-PLAYFAIR",
+        "GF",
+        "CB"
+      ],
+      "note": "The default \"elegant serif\" of templates and generated pages."
+    },
+    {
+      "family": "Manrope",
+      "group": "own-overuse",
+      "sources": [
+        "TYPEWOLF"
+      ],
+      "note": "Dominated our own generated mockups; also in the Typewolf top 40."
+    },
+    {
+      "family": "Work Sans",
+      "group": "own-overuse",
+      "sources": [
+        "TYPEWOLF"
+      ],
+      "note": "Dominated our own generated mockups; also in the Typewolf top 40."
+    },
+    {
+      "family": "DM Sans",
+      "group": "template",
+      "sources": [
+        "BRUVORA",
+        "JW-POPPINS",
+        "GF"
+      ],
+      "note": "Recommended everywhere as \"instead of Inter/Poppins\", so the swap looks templated too."
+    },
+    {
+      "family": "Plus Jakarta Sans",
+      "group": "template",
+      "sources": [
+        "BRUVORA",
+        "JW-POPPINS",
+        "GF"
+      ],
+      "note": "Recommended everywhere as \"instead of Inter/Poppins\", so the swap looks templated too."
+    },
+    {
+      "family": "Outfit",
+      "group": "template",
+      "sources": [
+        "BRUVORA",
+        "JW-POPPINS",
+        "GF"
+      ],
+      "note": "Recommended everywhere as \"instead of Inter/Poppins\", so the swap looks templated too."
+    },
+    {
+      "family": "Raleway",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Very high on Google Fonts popularity and present in every site builder."
+    },
+    {
+      "family": "Nunito",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Very high on Google Fonts popularity and present in every site builder."
+    },
+    {
+      "family": "Quicksand",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Very high on Google Fonts popularity and present in every site builder."
+    },
+    {
+      "family": "Josefin Sans",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Very high on Google Fonts popularity and present in every site builder."
+    },
+    {
+      "family": "Urbanist",
+      "group": "template",
+      "sources": [
+        "JW-POPPINS"
+      ],
+      "note": "A common Poppins substitute; the Google Fonts build we checked also lacks the Polish Ł/ł glyph."
+    },
+    {
+      "family": "Bebas Neue",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "The default condensed face of barber and gym templates."
+    },
+    {
+      "family": "Oswald",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "The default condensed face of barber and gym templates."
+    },
+    {
+      "family": "Anton",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "The default condensed face of barber and gym templates."
+    },
+    {
+      "family": "Lobster",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Decorative script from the 2012-2016 template era."
+    },
+    {
+      "family": "Pacifico",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Decorative script from the 2012-2016 template era."
+    },
+    {
+      "family": "Dancing Script",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Decorative script from the 2012-2016 template era."
+    },
+    {
+      "family": "Great Vibes",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Decorative script from the 2012-2016 template era."
+    },
+    {
+      "family": "Abril Fatface",
+      "group": "template",
+      "sources": [
+        "GF"
+      ],
+      "note": "Decorative display face from the 2012-2016 template era."
+    },
+    {
+      "family": "Cormorant Garamond",
+      "group": "template",
+      "sources": [
+        "OWN"
+      ],
+      "note": "The usual Playfair substitute in guides, and therefore its clone in generated pages (external source still to be verified)."
+    }
+  ],
+  "grey": [
+    {
+      "family": "Bricolage Grotesque",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Satoshi",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Clash Display",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Cabinet Grotesk",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "General Sans",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Newsreader",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Crimson Pro",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "IBM Plex Sans",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "IBM Plex Serif",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "IBM Plex Mono",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "JetBrains Mono",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Fira Code",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Space Mono",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Geist Mono",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Inter Tight",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Sora",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "DM Serif Display",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    },
+    {
+      "family": "Figtree",
+      "sources": [
+        "CB",
+        "925",
+        "NOQ"
+      ]
+    }
+  ],
+  "system": [
+    "system-ui",
+    "-apple-system",
+    "BlinkMacSystemFont",
+    "Segoe UI",
+    "Arial",
+    "Helvetica",
+    "Helvetica Neue",
+    "sans-serif",
+    "serif",
+    "ui-sans-serif",
+    "ui-serif",
+    "Liberation Sans",
+    "DejaVu Sans"
+  ],
+  "aliases": {
+    "Helvetica Neue": "Helvetica",
+    "InterVariable": "Inter",
+    "Inter var": "Inter",
+    "Geist Sans": "Geist",
+    "Arial MT": "Arial"
+  },
+  "suffixAllow": [
+    "Tight",
+    "Mono",
+    "Text",
+    "Display",
+    "Serif",
+    "Sans",
+    "Condensed",
+    "Hyperlegible",
+    "Code"
+  ]
+}

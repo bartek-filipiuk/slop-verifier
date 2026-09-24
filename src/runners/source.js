@@ -1,0 +1,211 @@
+/**
+ * Source runner: reads CSS/HTML/JS/TS/Vue/Svelte/Astro text without a browser. Weak on indirection
+ * (`--font: var(--x)`), so it only looks at font declarations, Google Fonts links, next/font and
+ * @fontsource imports, gradient stops, Tailwind utilities, backdrop-filter and reveal hooks.
+ * Every hit carries file:line.
+ */
+import { readdir, readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { firstFamily } from '../fonts.js'
+
+export const SOURCE_EXT = /\.(css|scss|html|htm|tsx|jsx|js|mjs|ts|vue|svelte|astro)$/i
+const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', '.git', '.svelte-kit', '.astro', '.nuxt', '.output', 'coverage'])
+export const LIMITS = { files: 4000, bytes: 2_000_000 }
+
+/** Minimal glob → RegExp (`**`, `*`, `?`), matched against POSIX paths relative to the scan root. */
+export function globToRegExp(glob) {
+  let re = ''
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i]
+    if (c === '*' && glob[i + 1] === '*') { re += '.*'; i++; if (glob[i + 1] === '/') i++ }
+    else if (c === '*') re += '[^/]*'
+    else if (c === '?') re += '[^/]'
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+  }
+  return new RegExp(`^${re}$`)
+}
+
+/**
+ * Collects scannable files under `entry` (file or directory).
+ * @param {string} entry
+ * @param {{ ignore?: string[], root?: string }} [opts]
+ * @returns {Promise<{ files: string[], skipped: number }>}
+ */
+export async function walk(entry, { ignore = [], root = entry } = {}) {
+  const patterns = ignore.map(globToRegExp)
+  const files = []
+  let skipped = 0
+  const visit = async (p) => {
+    if (files.length >= LIMITS.files) { skipped++; return }
+    const rel = path.relative(root, p).split(path.sep).join('/')
+    if (rel && patterns.some((re) => re.test(rel))) return
+    const s = await stat(p)
+    if (s.isDirectory()) {
+      if (SKIP_DIRS.has(path.basename(p)) && p !== root) return
+      for (const name of (await readdir(p)).sort()) await visit(path.join(p, name))
+    } else if (SOURCE_EXT.test(p)) {
+      if (s.size > LIMITS.bytes) skipped++
+      else files.push(p)
+    }
+  }
+  await visit(entry)
+  return { files, skipped }
+}
+
+// Site chrome, plus the ::backdrop of a modal dialog (a dimmed overlay, not a glass panel).
+const CHROME_RE = /(^|[\s,>+~(])(header|nav)(?![\w-])|\[role=["']?banner|\.sticky-cta(?![\w-])|::backdrop\b/i
+/**
+ * True when the match at `index` belongs to site chrome (header, nav, [role=banner], .sticky-cta):
+ * either the selector of the enclosing CSS rule, or the markup tag / class list carrying a utility.
+ */
+export function chromeContext(content, index) {
+  const before = content.slice(0, index)
+  const open = before.lastIndexOf('{'), close = before.lastIndexOf('}'), tag = before.lastIndexOf('<')
+  if (tag > open && tag > close && !before.slice(tag).includes('>')) {
+    const m = /^<\s*([\w-]+)([^>]*)$/.exec(before.slice(tag))
+    return !!m && (/^(header|nav)$/i.test(m[1]) || /\bsticky-cta\b|role=["']?banner/.test(m[2]))
+  }
+  if (open < 0 || close > open) return false
+  const selector = before.slice(Math.max(before.lastIndexOf('}', open), before.lastIndexOf('{', open - 1), before.lastIndexOf(';', open)) + 1, open)
+  return CHROME_RE.test(selector.replace(/\/\*[\s\S]*?\*\//g, ' ').trim())
+}
+
+/** Blanks block comments but keeps newlines, so line numbers stay right. */
+const blankComments = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+
+const hexToRgb = (hex) => {
+  const h = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))
+}
+/** @returns {{ h: number, s: number, l: number }} */
+export function rgbToHsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min
+  if (!d) return { h: 0, s: 0, l }
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return { h: (h * 60 + 360) % 360, s, l }
+}
+
+/** Families referenced by a Google Fonts css/css2 URL. */
+export function googleFontFamilies(url) {
+  const families = []
+  for (const m of url.matchAll(/[?&]family=([^&"'\s)>]+)/g)) {
+    for (const part of decodeURIComponent(m[1].replace(/\+/g, ' ')).split('|')) families.push(part.split(':')[0].trim())
+  }
+  return families.filter(Boolean)
+}
+
+/** Font families named in the text, with their offsets. */
+function fontMentions(content) {
+  const out = []
+  const push = (family, index, actual) => family && out.push({ family, index, actual })
+  for (const m of content.matchAll(/(?<![\w-])(font-family|--[\w-]*(?:font|ff|family)[\w-]*)\s*:\s*([^;{}\n]+)/gi)) {
+    push(firstFamily(m[2]), m.index, m[0])
+  }
+  for (const m of content.matchAll(/(?<![\w-])font\s*:\s*([^;{}\n]+)/gi)) {
+    const fam = /(?:\d(?:px|rem|em|%|pt|vw|vh)?|\b(?:small|medium|large|x-large|xx-large|smaller|larger))(?:\s*\/\s*[\w.%-]+)?\s+(.+)$/i.exec(m[1].trim())
+    if (fam) push(firstFamily(fam[1]), m.index, m[0])
+  }
+  for (const m of content.matchAll(/\bfontFamily\s*[:=]\s*\{?\s*\[?\s*["'`]([^"'`,]+)/g)) push(m[1].trim(), m.index, m[0])
+  if (/fontFamily/.test(content)) {
+    for (const m of content.matchAll(/\b(?:sans|serif|mono|display|body|heading)\s*:\s*\[\s*["'`]([^"'`]+)["'`]/g)) push(m[1].trim(), m.index, m[0])
+  }
+  for (const m of content.matchAll(/fonts\.googleapis\.com\/css2?\?[^"'\s)>]+/g)) {
+    for (const family of googleFontFamilies(m[0])) push(family, m.index, `Google Fonts: ${family}`)
+  }
+  for (const m of content.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]next\/font\/google['"]/g)) {
+    for (const name of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0].replace(/_/g, ' ')).filter(Boolean)) push(name, m.index, `next/font/google import ${name}`)
+  }
+  for (const m of content.matchAll(/['"]@fontsource(?:-variable)?\/([a-z0-9-]+)/g)) push(m[1].replace(/-/g, ' '), m.index, m[0])
+  return out
+}
+
+/**
+ * Runs the source rules over in-memory files.
+ * @param {Array<{ file: string, content: string }>} files file = display path (relative)
+ * @param {{ rules: import('../ruleset.js').EffectiveRule[], fonts: ReturnType<import('../fonts.js').createMatcher> }} ctx
+ * @returns {Array<{ rule: string, file: string, line: number, actual: string }>}
+ */
+export function scanSource(files, { rules, fonts }) {
+  const enabled = new Map(rules.filter((r) => r.enabled && r.kind.includes('source')).map((r) => [r.id, r]))
+  const hits = []
+  const purple = enabled.get('purple-gradient')?.params ?? {}
+  for (const { file, content: raw } of files) {
+    const content = blankComments(raw)
+    const lineStarts = [0]
+    for (let i = 0; i < content.length; i++) if (content[i] === '\n') lineStarts.push(i + 1)
+    const lineOf = (index) => { let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= index) lo = mid; else hi = mid - 1 } return lo + 1 }
+    const seen = new Set()
+    const push = (rule, index, actual) => {
+      const line = lineOf(index), key = `${rule}|${line}|${actual}`
+      if (seen.has(key)) return
+      seen.add(key)
+      hits.push({ rule, file, line, actual: String(actual).replace(/\s+/g, ' ').trim().slice(0, 200) })
+    }
+
+    if (enabled.has('banned-font') || enabled.has('grey-font')) {
+      for (const { family, index, actual } of fontMentions(content)) {
+        const cls = fonts.classify(family)
+        if (cls === 'banned' && enabled.has('banned-font')) push('banned-font', index, `${actual} → "${family}"`)
+        else if (cls === 'grey' && enabled.has('grey-font')) push('grey-font', index, `${actual} → "${family}"`)
+      }
+    }
+
+    if (enabled.has('purple-gradient')) {
+      const { hueMin = 230, hueMax = 300, minSaturation = 0.35, minStops = 2 } = purple
+      const inRange = (rgb) => { const { h, s, l } = rgbToHsl(rgb); return s > minSaturation && l > 0.15 && l < 0.85 && h >= hueMin && h <= hueMax }
+      for (const m of content.matchAll(/(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/gi)) {
+        const stops = [
+          ...[...m[0].matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map((h) => hexToRgb(h[1])),
+          ...[...m[0].matchAll(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/gi)].map((c) => [+c[1], +c[2], +c[3]]),
+        ]
+        if (stops.filter(inRange).length >= minStops || /\b(indigo|violet|purple|fuchsia)-\d00\b/.test(m[0])) push('purple-gradient', m.index, m[0])
+      }
+      for (const m of content.matchAll(/\bfrom-(indigo|violet|purple)-\d00\b[^"'`]*?\b(?:via|to)-(indigo|violet|purple|blue|pink|fuchsia)-\d00\b/g)) push('purple-gradient', m.index, m[0])
+    }
+
+    for (const rule of enabled.values()) {
+      const impl = rule.implementation.source
+      if (!impl || typeof impl === 'string') continue
+      const flags = impl.flags?.includes('g') ? impl.flags : `${impl.flags ?? ''}g`
+      for (const m of content.matchAll(new RegExp(impl.pattern, flags))) {
+        if (impl.exemptChrome && chromeContext(content, m.index)) continue
+        push(rule.id, m.index, m[0])
+      }
+    }
+  }
+  // Bulk-only rules (reveal hooks): a few uses are legitimate.
+  for (const rule of enabled.values()) {
+    const min = typeof rule.implementation.source === 'object' ? rule.implementation.source.minCount : undefined
+    if (!min) continue
+    const count = hits.filter((h) => h.rule === rule.id).length
+    if (count < min) for (let i = hits.length - 1; i >= 0; i--) if (hits[i].rule === rule.id) hits.splice(i, 1)
+  }
+  return hits
+}
+
+/**
+ * Reads files from disk and scans them.
+ * @param {string[]} entries files or directories
+ * @param {{ rules: any[], fonts: any, ignore?: string[], root?: string }} ctx
+ */
+export async function runSource(entries, ctx) {
+  const root = ctx.root ?? process.cwd()
+  const all = new Map()
+  let skipped = 0
+  for (const entry of entries) {
+    const abs = path.resolve(root, entry)
+    const res = await walk(abs, { ignore: ctx.ignore, root: (await stat(abs)).isDirectory() ? abs : path.dirname(abs) })
+    // Paths are shown relative to cwd (what code scanning expects); outside cwd, relative to the
+    // scanned entry's parent, so reports never carry absolute home-directory paths.
+    for (const file of res.files) {
+      let rel = path.relative(root, file)
+      if (rel.startsWith('..') || path.isAbsolute(rel)) rel = path.relative(path.dirname(abs), file)
+      all.set(file, rel.split(path.sep).join('/') || path.basename(file))
+    }
+    skipped += res.skipped
+  }
+  const files = await Promise.all([...all].map(async ([file, rel]) => ({ file: rel, content: await readFile(file, 'utf8') })))
+  return { hits: scanSource(files, ctx), files: files.length, skipped }
+}

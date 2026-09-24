@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "slop.config (json/yaml/mjs)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "extends": { "type": "string", "minLength": 1 },
+    "rules": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          { "enum": ["off", "on", "P1", "P2", "P3"] },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "severity": { "enum": ["off", "P1", "P2", "P3"] },
+              "params": { "type": "object" }
+            }
+          }
+        ]
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "banned": { "$ref": "#/$defs/listEdit" },
+        "grey": { "$ref": "#/$defs/listEdit" }
+      }
+    },
+    "ignore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "selectors": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "rule": { "type": "string" },
+          "selector": { "type": "string" },
+          "path": { "type": "string" },
+          "page": { "type": "string" },
+          "reason": { "type": "string", "minLength": 8 }
+        }
+      }
+    },
+    "viewports": { "type": "array", "minItems": 1, "items": { "enum": ["desktop", "mobile", "desktop-dark"] } },
+    "pages": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "failOn": { "enum": ["P1", "P2", "P3", "none"] }
+  },
+  "$defs": {
+    "listEdit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "add": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "remove": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

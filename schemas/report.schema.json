@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "slop-verifier report v1",
+  "type": "object",
+  "required": ["schemaVersion", "tool", "generatedAt", "target", "scope", "summary", "findings", "exceptions", "notice"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "required": ["name", "version", "rulesetVersion", "banlistVersion"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "const": "slop-verifier" },
+        "version": { "type": "string" },
+        "rulesetVersion": { "type": "string" },
+        "banlistVersion": { "type": "string" }
+      }
+    },
+    "generatedAt": { "type": "string" },
+    "notice": { "type": "string" },
+    "target": {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["url", "dir", "file", "stdin"] },
+        "value": { "type": "string" },
+        "src": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "required": ["preset", "failOn", "viewports", "pages", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "preset": { "type": "string" },
+        "config": { "type": ["string", "null"] },
+        "failOn": { "enum": ["P1", "P2", "P3", "none"] },
+        "viewports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "width", "height"],
+            "properties": { "name": { "type": "string" }, "width": { "type": "integer" }, "height": { "type": "integer" }, "colorScheme": { "type": "string" } }
+          }
+        },
+        "pages": { "type": "array", "items": { "type": "string" } },
+        "files": { "type": "integer", "minimum": 0 },
+        "rulesOff": { "type": "array", "items": { "type": "string" } },
+        "ignore": { "type": "object" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["P1", "P2", "P3", "accepted", "exitCode"],
+      "additionalProperties": false,
+      "properties": {
+        "P1": { "type": "integer", "minimum": 0 },
+        "P2": { "type": "integer", "minimum": 0 },
+        "P3": { "type": "integer", "minimum": 0 },
+        "accepted": { "type": "integer", "minimum": 0 },
+        "exitCode": { "enum": [0, 2] }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "reason", "matched"],
+        "additionalProperties": false,
+        "properties": {
+          "rule": { "type": "string" },
+          "selector": { "type": "string" },
+          "path": { "type": "string" },
+          "page": { "type": "string" },
+          "reason": { "type": "string" },
+          "origin": { "enum": ["config", "data-slop-ignore"] },
+          "matched": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "errors": { "type": "array", "items": { "type": "string" } },
+    "rubric": { "type": "object" }
+  },
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "required": ["via", "actual"],
+      "additionalProperties": false,
+      "properties": {
+        "via": { "enum": ["dom", "source"] },
+        "url": { "type": "string" },
+        "viewport": { "type": "string" },
+        "selector": { "type": "string" },
+        "box": {
+          "type": "object",
+          "required": ["x", "y", "width", "height"],
+          "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number" }, "height": { "type": "number" } }
+        },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "actual": { "type": "string", "maxLength": 240 },
+        "screenshot": { "type": "string" },
+        "exception": { "type": "string" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "rule", "title", "severity", "confidence", "why", "fix", "detect", "status", "evidence", "evidenceTotal"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^SV-[0-9a-f]{8}$" },
+        "rule": { "type": "string" },
+        "title": { "type": "string" },
+        "severity": { "enum": ["P1", "P2", "P3"] },
+        "confidence": { "enum": ["high", "medium", "low"] },
+        "why": { "type": "string" },
+        "fix": { "type": "string" },
+        "detect": { "type": "string" },
+        "docs": { "type": "string" },
+        "status": { "enum": ["open", "accepted"] },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "evidenceTotal": { "type": "integer", "minimum": 0 },
+        "related": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

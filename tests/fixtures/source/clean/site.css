@@ -1,0 +1,12 @@
+/* Clean fixture: nothing here should fire. Inter is mentioned in this comment only. */
+/* font-family: Inter; <- commented out */
+:root { --font-body: "Epilogue", "Segoe UI", Roboto, Arial, sans-serif; }
+body { font-family: "Epilogue", system-ui, -apple-system, Roboto, "Open Sans", sans-serif; }
+h1, h2 { font: 700 2.5rem/1.1 "Young Serif", Georgia, serif; }
+.brand { font-family: Interstate, sans-serif; }
+.mono { font-family: "Martian Mono", ui-monospace, monospace; }
+header { position: sticky; top: 0; backdrop-filter: blur(8px); background: rgb(255 255 255 / 0.9); }
+.site > nav.main { backdrop-filter: blur(6px); }
+.hero { background: linear-gradient(#f4efe6, #e8dfd0); }
+.accent { background: linear-gradient(90deg, #b3441e, #d9772b); }
+.reveal-once { animation: none; }

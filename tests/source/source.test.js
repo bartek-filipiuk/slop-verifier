@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolveOptions } from '../../src/config.js'
+import { buildFindings } from '../../src/findings.js'
+import { createMatcher, loadBanlist } from '../../src/fonts.js'
+import { chromeContext, googleFontFamilies, globToRegExp, runSource, scanSource } from '../../src/runners/source.js'
+import { fixture } from '../helpers.js'
+
+const opts = resolveOptions()
+const ctx = { rules: opts.rules, fonts: createMatcher(loadBanlist()) }
+const rulesOf = (hits) => [...new Set(hits.map((h) => h.rule))].sort()
+
+test('slop fixture: every source rule fires with file:line', async () => {
+  const { hits, files } = await runSource([fixture('source/slop')], { ...ctx, root: fixture('source') })
+  assert.equal(files, 4)
+  assert.deepEqual(rulesOf(hits), ['banned-font', 'default-palette', 'fade-up-everywhere', 'glassmorphism', 'gradient-text', 'grey-font', 'purple-gradient'])
+  const banned = hits.filter((h) => h.rule === 'banned-font').map((h) => `${h.file}:${h.line}`).sort()
+  assert.deepEqual(banned, ['slop/index.html:4', 'slop/page.tsx:1', 'slop/page.tsx:2', 'slop/tailwind.config.js:5', 'slop/theme.css:3', 'slop/theme.css:6'])
+  assert.ok(hits.some((h) => h.rule === 'grey-font' && /Inter Tight/.test(h.actual)), 'Inter Tight is grey, not banned')
+  assert.ok(!hits.some((h) => h.rule === 'banned-font' && /Onest/.test(h.actual)))
+})
+
+test('clean fixture: fallback stacks, comments, Interstate, blurred header/nav/sticky CTA and warm gradients do not fire', async () => {
+  const { hits } = await runSource([fixture('source/clean')], { ...ctx, root: fixture('source') })
+  assert.deepEqual(hits, [])
+})
+
+test('regression: the website starter theme.css has no glassmorphism false positive', () => {
+  const content = readFileSync(fixture('source/boilerplate-theme.css'), 'utf8')
+  assert.match(content, /header \{[^}]*backdrop-filter: blur\(8px\)/)
+  assert.match(content, /\.sticky-cta \{[^}]*backdrop-filter: blur\(8px\)/)
+  const hits = scanSource([{ file: 'theme.css', content }], ctx)
+  assert.deepEqual(hits.filter((h) => h.rule === 'glassmorphism'), [])
+})
+
+test('chromeContext: header, nav, [role=banner], .sticky-cta in CSS and markup', () => {
+  const css = [
+    'header {\n  position: sticky;\n  backdrop-filter: blur(8px);\n}',
+    '.site > nav.main{backdrop-filter:blur(6px)}',
+    '[role="banner"] .bar { backdrop-filter: blur(4px) }',
+    '@media (min-width: 768px) { .sticky-cta { backdrop-filter: blur(8px); } }',
+    '<header className="sticky top-0 backdrop-blur-md">',
+    '<div className="sticky-cta backdrop-blur">',
+    'dialog::backdrop{background:#20212099;backdrop-filter:blur(4px)}',
+  ].join('\n')
+  assert.equal(scanSource([{ file: 'chrome.css', content: css }], ctx).filter((h) => h.rule === 'glassmorphism').length, 0)
+  const panels = '.hero-card { backdrop-filter: blur(16px) }\n.header-note, .card { backdrop-filter: blur(10px) }\n<div className="rounded-xl backdrop-blur-lg">'
+  assert.equal(scanSource([{ file: 'panels.css', content: panels }], ctx).filter((h) => h.rule === 'glassmorphism').length, 3)
+  assert.equal(chromeContext('.navbar-card{x:1}', 12), false)
+})
+
+test('reveal hooks only count in bulk (8+)', () => {
+  const few = Array.from({ length: 7 }, () => '<div data-aos="fade-up"></div>').join('\n')
+  assert.equal(scanSource([{ file: 'a.html', content: few }], ctx).length, 0)
+  assert.equal(scanSource([{ file: 'a.html', content: `${few}\n<div class="reveal"></div>` }], ctx).length, 8)
+})
+
+test('Google Fonts URLs: css2 and legacy css with |', () => {
+  assert.deepEqual(googleFontFamilies('https://fonts.googleapis.com/css2?family=Young+Serif&family=Space+Grotesk:wght@400;700&display=swap'), ['Young Serif', 'Space Grotesk'])
+  assert.deepEqual(googleFontFamilies('https://fonts.googleapis.com/css?family=Lato:400|Open+Sans'), ['Lato', 'Open Sans'])
+})
+
+test('ignore.paths globs and path exceptions', async () => {
+  assert.ok(globToRegExp('src/legacy/**').test('src/legacy/a/b.css'))
+  assert.ok(!globToRegExp('*.css').test('a/b.css'))
+  const { hits } = await runSource([fixture('source/slop')], { ...ctx, root: fixture('source'), ignore: ['*.tsx', 'tailwind.config.js'] })
+  assert.ok(!hits.some((h) => h.file.endsWith('.tsx') || h.file.endsWith('tailwind.config.js')))
+  const { findings, exceptions } = buildFindings({ rules: opts.rules, sourceHits: hits, exceptions: [{ rule: 'banned-font', path: 'slop/**', reason: 'Brand faces licensed by the client (brandbook 2.1)' }] })
+  const f = findings.find((x) => x.rule === 'banned-font')
+  assert.equal(f.status, 'accepted')
+  assert.ok(f.evidence.every((e) => e.exception === 'Brand faces licensed by the client (brandbook 2.1)'))
+  assert.equal(exceptions[0].matched, f.evidenceTotal)
+})

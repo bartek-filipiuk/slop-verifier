@@ -1,0 +1,11 @@
+/* Slop fixture: every source rule should fire here or in the sibling files. */
+:root {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --primary: #6366f1;
+}
+h1 { font-family: "Space Grotesk", sans-serif; }
+body { font-family: Inter Tight, sans-serif; }
+.hero { background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); }
+.hero-card { backdrop-filter: blur(16px); background: rgba(255, 255, 255, 0.4); }
+.title { background: linear-gradient(90deg, #4f46e5, #a855f7); background-clip: text; -webkit-background-clip: text; color: transparent; }
+.cta { color: #7c3aed; }

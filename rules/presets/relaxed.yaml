@@ -1,0 +1,5 @@
+preset: relaxed
+description: >-
+  Only banned-font (P1) and the P2 rules with high confidence. Everything else is off.
+filter: { severities: [P1, P2], confidence: [high] }
+rules: {}

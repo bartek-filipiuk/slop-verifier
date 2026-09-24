@@ -1,0 +1,98 @@
+# Public sources behind the rules. Every rule in core.yaml references keys from this file.
+# "opened" is the date the page was last read by a maintainer. OWN = our own heuristic, no citation.
+sources:
+  ANT:
+    title: "Anthropic: Improving frontend design through Skills (2025-11-12)"
+    url: https://claude.com/blog/improving-frontend-design-through-skills
+    opened: "2026-09-24"
+  CB:
+    title: "Claude Cookbook: Prompting for frontend aesthetics"
+    url: https://platform.claude.com/cookbook/coding-prompting-for-frontend-aesthetics
+    opened: "2026-09-24"
+  KRB:
+    title: "Adrian Krebs: Scoring Show HN submissions for AI design patterns (2026-04-20)"
+    url: https://www.adriankrebs.ch/blog/design-slop/
+    opened: "2026-09-24"
+  HN:
+    title: "Hacker News discussion of the Krebs study"
+    url: https://news.ycombinator.com/item?id=47864393
+    opened: "2026-09-24"
+  HN-FONTS:
+    title: "Hacker News thread: slop fonts (Space Grotesk, Instrument Serif, Geist, Syne, Fraunces); includes people defending them"
+    url: https://news.ycombinator.com/item?id=47865795
+    opened: "2026-09-24"
+  ADC:
+    title: "ai-design-checker (pattern thresholds were adapted from src/patterns/*.js)"
+    url: https://github.com/AdrianKrebs/ai-design-checker
+    opened: "2026-09-24"
+  SD:
+    title: "slop-detect (packages/core/src/patterns.ts, copyPatterns.ts)"
+    url: https://github.com/ravidsrk/slop-detect
+    opened: "2026-09-24"
+  IMP:
+    title: "Impeccable (antipatterns and checks)"
+    url: https://github.com/pbakaus/impeccable
+    opened: "2026-09-24"
+  IMP-SLOP:
+    title: "Impeccable: slop catalogue"
+    url: https://impeccable.style/slop/
+    opened: "2026-09-24"
+  "925":
+    title: "925 Studios: AI Slop Web Design guide (2026-03-19)"
+    url: https://www.925studios.co/blog/ai-slop-web-design-guide
+    opened: "2026-09-24"
+  NOQ:
+    title: "noqta.tn: Escaping AI Slop (2026-06-04)"
+    url: https://noqta.tn/en/blog/ai-design-slop-overused-ui-patterns-fix-2026
+    opened: "2026-09-24"
+  PRG:
+    title: "prg.sh: Why Your AI Keeps Building the Same Purple Gradient Website (2025-10-26)"
+    url: https://prg.sh/ramblings/Why-Your-AI-Keeps-Building-the-Same-Purple-Gradient-Website
+    opened: "2026-09-24"
+  ADP:
+    title: "The Adpharm: Claude Design without the AI slop look (2026-05-01)"
+    url: https://www.theadpharm.com/insights/claude-design-without-the-ai-slop-look
+    opened: "2026-09-24"
+  CBM:
+    title: "Creative Boom: 10 trends creatives are so over in 2026 (2026-04-21)"
+    url: https://www.creativeboom.com/insight/10-trends-creatives-are-so-over-in-2026/
+    opened: "2026-09-24"
+  FTN:
+    title: "Fountain Institute: Signs of vibe-coded UI"
+    url: https://www.thefountaininstitute.com/blog/signs-vibe-coded-ui
+    opened: "2026-09-24"
+  SHF:
+    title: "shitfa.st (parody catalogue of launch-page patterns)"
+    url: https://shitfa.st/
+    opened: "2026-09-24"
+  TW:
+    title: "Tailwind CSS v3: default colour palette"
+    url: https://v3.tailwindcss.com/docs/customizing-colors
+    opened: "2026-09-24"
+  AISKILL:
+    title: "Banning Inter: Why Font Defaults Are the Slop Tell (2026-06-07)"
+    url: https://aiskill.market/blog/banning-inter-the-font-tell
+    opened: "2026-09-24"
+  JW-PLAYFAIR:
+    title: "Jen Wagner: 4 Google Fonts to use instead of Playfair"
+    url: https://jenwagner.co/4-google-fonts-to-use-instead-of-playfair/
+    opened: "2026-09-24"
+  JW-POPPINS:
+    title: "Jen Wagner: 5 Google Fonts to use instead of Poppins"
+    url: https://jenwagner.co/5-google-fonts-to-use-instead-of-poppins/
+    opened: "2026-09-24"
+  GF:
+    title: "Google Fonts metadata (popularity ranks)"
+    url: https://fonts.google.com/metadata/fonts
+    opened: "2026-09-24"
+  TYPEWOLF:
+    title: "Typewolf: 40 Best Google Fonts"
+    url: https://www.typewolf.com/google-fonts
+    opened: "2026-09-24"
+  BRUVORA:
+    title: "Bruvora: How to Avoid AI-Slop Typography (2026-07-30)"
+    url: https://www.bruvora.com/blog/stop-ai-slop-typography
+    opened: "2026-09-24"
+  OWN:
+    title: "Maintainers' own heuristic (no external citation); observed across generated mockups"
+    opened: "2026-09-24"

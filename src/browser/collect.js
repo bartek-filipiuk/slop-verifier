@@ -1,0 +1,315 @@
+/**
+ * Runs inside the page via `page.evaluate(collect, args)`. Must stay self-contained: no imports,
+ * no closures over module scope. Thresholds come from the ruleset params in `args.rules`.
+ *
+ * Returns raw hits; font classification (banlist, grey list, system faces) happens in Node so the
+ * banlist logic lives in one place (src/fonts.js).
+ *
+ * @param {{ rules: Record<string, Record<string, any>>, max: number, ignoreSelectors: string[],
+ *   exceptions?: Array<{ index: number, rule: string, selector: string }> }} args
+ */
+export function collect(args) {
+  const P = args.rules
+  const on = (id) => Object.prototype.hasOwnProperty.call(P, id)
+  const hits = []
+  const ignored = []
+  const ignoreSelectors = (args.ignoreSelectors || []).filter((s) => { try { document.querySelector(s); return true } catch { return false } })
+  const norm = (s) => String(s || '').toLowerCase().replace(/["']/g, '').replace(/\s+/g, ' ').trim()
+  const sel = (el) => {
+    const parts = []
+    for (let e = el; e && e.nodeType === 1 && e !== document.documentElement && parts.length < 8; e = e.parentElement) {
+      if (e.id && document.querySelectorAll('#' + CSS.escape(e.id)).length === 1) { parts.unshift('#' + CSS.escape(e.id)); break }
+      const tag = e.tagName.toLowerCase(), p = e.parentElement
+      const same = p ? [...p.children].filter((c) => c.tagName === e.tagName) : []
+      parts.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(e) + 1})` : tag)
+    }
+    return parts.join(' > ') || 'html'
+  }
+  const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x + scrollX), y: Math.round(r.y + scrollY), width: Math.round(r.width), height: Math.round(r.height) } }
+  const skipped = (el) => el && ignoreSelectors.some((s) => el.closest(s))
+  const ignoreAttr = (el, rule) => {
+    const holder = el && el.closest && el.closest('[data-slop-ignore]')
+    if (!holder) return null
+    const list = holder.getAttribute('data-slop-ignore').split(',').map((x) => x.trim()).filter(Boolean)
+    return !list.length || list.includes(rule) || list.includes('all') ? sel(holder) : null
+  }
+  const exceptions = (args.exceptions || []).filter((e) => { try { document.querySelector(e.selector); return true } catch { return false } })
+  const exceptionFor = (el, rule) => { const e = exceptions.find((x) => x.rule === rule && el && el.closest(x.selector)); return e ? e.index : null }
+  const add = (rule, el, actual) => {
+    if (skipped(el)) return
+    const ex = exceptionFor(el, rule)
+    if (ex !== null) { ignored.push({ rule, selector: el ? sel(el) : 'html', exception: ex, actual: String(actual).slice(0, 240) }); return }
+    const holder = ignoreAttr(el, rule)
+    if (holder) { ignored.push({ rule, selector: el ? sel(el) : 'html', holder, actual: String(actual).slice(0, 240) }); return }
+    if (hits.length < args.max) hits.push({ rule, selector: el ? sel(el) : 'html', box: el ? box(el) : undefined, actual: String(actual).slice(0, 240) })
+  }
+  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }) !== false) }
+  const radiusPx = (v, r) => String(v).trim().endsWith('%') ? parseFloat(v) / 100 * Math.min(r.width, r.height) : parseFloat(v) || 0
+  const text = (el) => (el.innerText || '').replace(/\s+/g, ' ').trim()
+  const directText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+  const rgbList = (s) => [...String(s).matchAll(/rgba?\(([\d.]+),?\s*([\d.]+),?\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\)/g)].map((m) => ({ r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : +m[4] }))
+  const hsl = ({ r, g, b }) => {
+    r /= 255; g /= 255; b /= 255
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min
+    if (!d) return { h: 0, s: 0, l }
+    const s = d / (1 - Math.abs(2 * l - 1))
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+    return { h: (h * 60 + 360) % 360, s, l }
+  }
+  const hexRgb = (hex) => { const h = hex.replace('#', ''); const f = h.length === 3 ? h.replace(/./g, '$&$&') : h; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)).join(',') }
+  const saturated = (c) => { const x = hsl(c); return c.a > 0.2 && x.s > 0.5 && x.l > 0.2 && x.l < 0.85 }
+  const main = document.querySelector('main')
+
+  const all = [...document.body.querySelectorAll('*')].slice(0, 8000).filter((el) => el instanceof HTMLElement && !/^(SCRIPT|STYLE|NOSCRIPT|META|LINK|TEMPLATE)$/.test(el.tagName) && !el.closest('nextjs-portal') && !skipped(el))
+  const fonts = new Map()
+  let reveal = 0
+  const glows = [], cards = []
+  const pg = P['purple-gradient'] || {}
+  const violet = (c) => { const x = hsl(c); return c.a > 0.15 && x.s > (pg.minSaturation ?? 0.35) && x.l > 0.15 && x.l < 0.85 && x.h >= (pg.hueMin ?? 230) && x.h <= (pg.hueMax ?? 300) }
+  const palette = new Set(((P['default-palette'] || {}).colors || []).map(hexRgb))
+
+  for (const el of all) {
+    if (!visible(el)) continue
+    const s = getComputedStyle(el)
+    const r = el.getBoundingClientRect()
+    if (directText(el)) {
+      const raw = s.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '')
+      const key = norm(raw)
+      const heading = /^H[1-3]$/.test(el.tagName)
+      let f = fonts.get(key)
+      if (!f) { f = { family: raw, heading: false, inMain: false, weight: s.fontWeight, elements: 0, variants: {} }; fonts.set(key, f) }
+      f.elements++
+      if (heading) f.heading = true
+      if (main && main.contains(el)) f.inMain = true
+      // Exceptions and data-slop-ignore are resolved in Node once the family is classified, so keep
+      // the first element for every distinct (exceptions, ignore attribute) combination.
+      const ex = exceptions.filter((x) => el.closest(x.selector)).map((x) => x.index)
+      const holderEl = el.closest('[data-slop-ignore]')
+      const attr = holderEl ? holderEl.getAttribute('data-slop-ignore') : null
+      const vkey = `${ex.join(',')}|${attr === null ? '-' : attr}`
+      if (!f.variants[vkey] && Object.keys(f.variants).length < 12) f.variants[vkey] = { ex, attr, holder: holderEl ? sel(holderEl) : null, selector: sel(el), box: box(el) }
+    }
+    const bg = s.backgroundImage
+    if (bg && bg.includes('gradient')) {
+      if (on('purple-gradient')) {
+        const stops = rgbList(bg)
+        if (stops.filter(violet).length >= (pg.minStops ?? 2)) add('purple-gradient', el, `background-image: ${bg.slice(0, 160)}`)
+      }
+      const clip = /** @type {any} */ (s).webkitBackgroundClip || s.backgroundClip
+      if (on('gradient-text') && clip === 'text' && text(el)) add('gradient-text', el, `background-clip: text; ${bg.slice(0, 120)}`)
+    }
+    if (on('glassmorphism')) {
+      const g = P.glassmorphism
+      const bf = s.backdropFilter || /** @type {any} */ (s).webkitBackdropFilter
+      if (bf && /blur\(/.test(bf) && r.width < innerWidth * (g.maxWidthRatio ?? 0.85) && !el.closest('header, nav, [role=banner], .sticky-cta') && rgbList(s.backgroundColor).some((c) => c.a > 0 && c.a < (g.maxAlpha ?? 0.9))) add('glassmorphism', el, `backdrop-filter: ${bf}; background: ${s.backgroundColor}`)
+    }
+    if (on('gradient-blob')) {
+      const b = P['gradient-blob']
+      const blur = /blur\(([\d.]+)px/.exec(s.filter)
+      if ((s.position === 'absolute' || s.position === 'fixed') && r.width >= (b.minSize ?? 160) && r.height >= (b.minSize ?? 160) && !text(el) && !el.querySelector('img,video,picture,canvas') && ((blur && +blur[1] >= (b.minBlur ?? 24)) || /radial-gradient/.test(bg)) && radiusPx(s.borderTopLeftRadius, r) >= Math.min(r.width, r.height) * 0.3) add('gradient-blob', el, `${Math.round(r.width)}x${Math.round(r.height)}px; filter: ${s.filter}; ${bg.slice(0, 80)}`)
+    }
+    const cls = typeof el.className === 'string' ? el.className : ''
+    if (el.hasAttribute('data-aos') || el.hasAttribute('data-reveal') || /(^|\s)(fade-?up|fade-?in-?up|reveal|animate-on-scroll|aos-\S+)(\s|$)/i.test(cls)) reveal++
+    if (on('neon-glow')) {
+      for (const shadow of [s.boxShadow, s.textShadow]) {
+        if (!shadow || shadow === 'none') continue
+        for (const part of shadow.split(/,(?![^(]*\))/)) {
+          const c = rgbList(part)[0], blur = [...part.replace(/rgba?\([^)]*\)/, '').matchAll(/(-?[\d.]+)px/g)].map((m) => +m[1])[2] || 0
+          if (c && saturated(c) && blur >= (P['neon-glow'].minBlur ?? 16)) { glows.push(el); break }
+        }
+      }
+    }
+    if (s.boxShadow !== 'none' && r.width >= 120 && r.height >= 80 && !['HTML', 'BODY', 'MAIN', 'HEADER', 'FOOTER', 'NAV'].includes(el.tagName)) cards.push({ el, key: `${s.borderTopLeftRadius}|${s.boxShadow}` })
+    if (on('default-palette') && el.matches('a, button, [role=button], h1, h2, h3')) {
+      for (const [prop, value] of [['background', s.backgroundColor], ['color', s.color]]) {
+        const c = rgbList(value)[0]
+        if (c && c.a > 0.5 && palette.has(`${c.r},${c.g},${c.b}`)) { add('default-palette', el, `${prop}: ${value}`); break }
+      }
+    }
+  }
+
+  const fontList = []
+  for (const f of fonts.values()) {
+    const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|math|emoji|fangsong|-apple-system|blinkmacsystemfont)$/i.test(f.family)
+    let loaded = true
+    try { if (!generic && document.fonts) loaded = document.fonts.check(`${f.weight || 400} 16px "${f.family.replace(/"/g, '')}"`, (P['font-not-loaded'] || {}).sample || 'a') } catch { loaded = true }
+    fontList.push({ family: f.family, heading: f.heading, inMain: f.inMain, elements: f.elements, loaded, variants: Object.values(f.variants) })
+  }
+
+  const emoji = /^\s*(\p{Emoji_Presentation}|\p{Extended_Pictographic}️|\p{Regional_Indicator})/u
+  if (on('emoji-icon') || on('sparkle-icon')) {
+    const maxLen = (P['emoji-icon'] || {}).maxTextLength ?? 140
+    for (const el of document.body.querySelectorAll('h1,h2,h3,h4,li,button,a,dt,summary,span,p,small,[class*=icon]')) {
+      if (!visible(el) || el.closest('nextjs-portal')) continue
+      const t = text(el)
+      if (on('emoji-icon') && t && t.length < maxLen && emoji.test(t) && ![...el.children].some((c) => emoji.test(text(c)) && text(c) === t)) add('emoji-icon', el, `text: ${JSON.stringify(t.slice(0, 60))}`)
+      if (on('sparkle-icon') && /✨|🌟|⭐️?\s*$/u.test(t) && t.length < 80 && ![...el.children].some((c) => text(c) === t)) add('sparkle-icon', el, `text: ${JSON.stringify(t.slice(0, 40))}`)
+    }
+    if (on('sparkle-icon')) for (const el of document.querySelectorAll('svg[class*=sparkle], [data-lucide*=sparkle], .lucide-sparkles, .lucide-sparkle')) if (visible(el)) add('sparkle-icon', el, `class: ${el.getAttribute('class') || el.getAttribute('data-lucide')}`)
+  }
+
+  const h1 = [...document.querySelectorAll('h1')].find(visible)
+  if (on('cliche-copy')) {
+    const c = P['cliche-copy']
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const cliche = new RegExp([...(c.patterns || []), ...(c.extraPhrases || []).map(esc)].join('|'), 'iu')
+    const targets = [...document.querySelectorAll('h1,h2,h3')].filter(visible)
+    if (h1) { const lead = h1.parentElement && h1.parentElement.querySelector('p'); if (lead) targets.push(lead) }
+    for (const el of targets) { const m = cliche.exec(text(el)); if (m) add('cliche-copy', el, `"${m[0]}" in ${JSON.stringify(text(el).slice(0, 90))}`) }
+  }
+
+  if (on('eyebrow-pill') && h1) {
+    const e = P['eyebrow-pill']
+    const hr = h1.getBoundingClientRect()
+    for (const el of document.body.querySelectorAll('span,div,p,a,small,strong,em,b')) {
+      if (el.contains(h1) || h1.contains(el) || !visible(el)) continue
+      const r = el.getBoundingClientRect(), t = text(el)
+      if (!t || r.height < (e.minHeight ?? 16) || r.height > (e.maxHeight ?? 56) || r.width < 40 || r.width > 600 || t.split(' ').length > (e.maxWords ?? 6)) continue
+      if (r.bottom > hr.top + 2 || hr.top - r.bottom > (e.maxGap ?? 220) || r.right < hr.left || r.left > hr.right) continue
+      const s = getComputedStyle(el)
+      const filled = rgbList(s.backgroundColor).some((c) => c.a > 0.05) || parseFloat(s.borderTopWidth) > 0
+      if (filled && parseFloat(s.borderTopLeftRadius) >= r.height / 2 - 1) { add('eyebrow-pill', el, `${Math.round(r.width)}x${Math.round(r.height)}px radius ${s.borderTopLeftRadius}; ${JSON.stringify(t)}`); break }
+    }
+  }
+
+  if (on('accent-word')) {
+    const maxWords = P['accent-word'].maxWords ?? 3
+    for (const h of document.querySelectorAll('h1,h2')) {
+      if (!visible(h)) continue
+      const hs = getComputedStyle(h)
+      for (const child of h.querySelectorAll('em,i,span,strong,mark')) {
+        const cs = getComputedStyle(child), words = text(child).split(' ').filter(Boolean).length
+        if (!words || words > maxWords || text(h).split(' ').length < words + 2) continue
+        if ((cs.fontStyle === 'italic' && hs.fontStyle !== 'italic') || norm(cs.fontFamily.split(',')[0]) !== norm(hs.fontFamily.split(',')[0])) { add('accent-word', child, `"${text(child)}" font-style: ${cs.fontStyle}; family: ${cs.fontFamily.split(',')[0]}`); break }
+      }
+    }
+  }
+
+  if (on('icon-card-grid')) {
+    const g = P['icon-card-grid']
+    const parents = new Set()
+    for (const icon of document.body.querySelectorAll('svg, [class*=icon] img')) {
+      const r = icon.getBoundingClientRect(); if (!r.width || r.width > (g.maxIconSize ?? 72) || r.height > (g.maxIconSize ?? 72)) continue
+      let card = icon.parentElement
+      for (let i = 0; card && i < 4 && !card.querySelector('h3,h4,[class*=title]'); i++) card = card.parentElement
+      if (card && card.parentElement) parents.add(card.parentElement)
+    }
+    for (const p of parents) {
+      // A card opens with the icon (icon before the heading, not inside it: accordion chevrons and
+      // trailing arrows do not count), and the cards sit side by side (at least two share a row).
+      const leadingIcon = (c) => {
+        const icon = c.querySelector('svg, [class*=icon] img'), h = c.querySelector('h3,h4,[class*=title]')
+        return icon && h && c.querySelector('p') && !h.contains(icon) && !!(h.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_PRECEDING)
+      }
+      const kids = [...p.children].filter((c) => visible(c) && leadingIcon(c))
+      const same = kids.filter((c) => c.className === (kids[0] && kids[0].className))
+      const widths = same.map((c) => Math.round(c.getBoundingClientRect().width))
+      const tops = same.map((c) => Math.round(c.getBoundingClientRect().top))
+      const sideBySide = tops.some((t, i) => tops.some((u, j) => i !== j && Math.abs(t - u) <= 4))
+      if (same.length >= (g.minCards ?? 3) && sideBySide && Math.max(...widths) - Math.min(...widths) <= (g.widthTolerance ?? 8)) add('icon-card-grid', p, `${same.length} identical icon cards (${widths[0]}px wide)`)
+    }
+  }
+
+  if (on('uniform-radius-shadow')) {
+    const u = P['uniform-radius-shadow']
+    if (cards.length >= (u.minCards ?? 6)) {
+      const counts = new Map(); for (const c of cards) counts.set(c.key, (counts.get(c.key) || 0) + 1)
+      const [key, n] = [...counts].sort((a, b) => b[1] - a[1])[0]
+      if (n / cards.length >= (u.share ?? 0.85) && parseFloat(key) >= (u.minRadius ?? 12)) add('uniform-radius-shadow', cards.find((c) => c.key === key).el, `${n}/${cards.length} shadowed boxes share radius ${key.split('|')[0]}; shadow ${key.split('|')[1].slice(0, 80)}`)
+    }
+  }
+
+  if (on('trusted-by')) {
+    const phrases = new RegExp(P['trusted-by'].phrases, 'i')
+    for (const h of document.querySelectorAll('h2,h3,p,span')) {
+      const t = text(h)
+      if (t.length > 60 || !phrases.test(t) || !visible(h)) continue
+      const section = h.closest('section') || h.parentElement
+      const logos = section ? section.querySelectorAll('img, svg').length : 0
+      const detail = section ? /\b(19|20)\d{2}\b|realizacj|projekt|project|case stud|https?:/i.test(text(section).replace(t, '')) || section.querySelector('a[href^=http]') : false
+      if (!detail) add('trusted-by', h, `${JSON.stringify(t)}; ${logos} logos/images, no project/date/link`)
+    }
+  }
+
+  if (on('unsourced-stat')) {
+    const u = P['unsourced-stat']
+    const stats = []
+    for (const el of all) {
+      if (!directText(el) || !visible(el)) continue
+      const t = text(el)
+      const m = /^[~≈]?\s*\d[\d\s.,]*\s*(\+|%|k\+?|tys\.?\+?|mln\+?|\/7|\/5|h|lat\+?|years?\+?)?$/i.exec(t)
+      if (t.length > 12 || !m || !/[+%k]|tys|lat|year|\/|\d{3,}/i.test(t)) continue
+      // Phone numbers, postcodes and other long digit groups without a unit are not stats.
+      if (!m[1] && t.replace(/\D/g, '').length >= 7) continue
+      if (parseFloat(getComputedStyle(el).fontSize) < (u.minFontSize ?? 28)) continue
+      const block = el.closest('section') || el.parentElement
+      if (block && /(źródło|wg |według|dane z|stan na|source|according to|as of|google|opinii|reviews|\b20\d{2}\b)/i.test(text(block))) continue
+      stats.push(el)
+    }
+    if (stats.length >= (u.minCount ?? 2)) for (const el of stats.slice(0, 6)) add('unsourced-stat', el, `${JSON.stringify(text(el))} at ${getComputedStyle(el).fontSize}, no source or date in the section`)
+  }
+
+  if (main && (on('uniform-rhythm') || on('centered-everything'))) {
+    let sections = [...main.children]
+    while (sections.length === 1) sections = [...sections[0].children]
+    sections = sections.flatMap((e) => getComputedStyle(e).display === 'contents' ? [...e.children] : [e]).filter(visible)
+    if (on('uniform-rhythm')) {
+      const u = P['uniform-rhythm']
+      const pads = sections.map((e) => { const s = getComputedStyle(e); return `${s.paddingTop}/${s.paddingBottom}` })
+      const counts = new Map(); for (const p of pads) counts.set(p, (counts.get(p) || 0) + 1)
+      const top = [...counts].sort((a, b) => b[1] - a[1])[0]
+      if (sections.length >= (u.minSections ?? 5) && top && top[1] === sections.length && parseFloat(top[0]) >= (u.minPadding ?? 64)) add('uniform-rhythm', main, `${sections.length}/${sections.length} sections share padding ${top[0]}`)
+    }
+    if (on('centered-everything')) {
+      const c = P['centered-everything']
+      const hs = [...main.querySelectorAll('h1,h2,h3')].filter(visible)
+      const centered = hs.filter((h) => getComputedStyle(h).textAlign === 'center')
+      if (hs.length >= (c.minHeadings ?? 6) && centered.length / hs.length >= (c.share ?? 0.75)) add('centered-everything', main, `${centered.length}/${hs.length} headings centred`)
+    }
+  }
+
+  if (on('generic-cta')) {
+    const g = P['generic-cta']
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const re = new RegExp(g.extraLabels && g.extraLabels.length ? `${g.pattern}|^(${g.extraLabels.map(esc).join('|')})$` : g.pattern, 'iu')
+    for (const el of document.body.querySelectorAll('a, button, [role=button]')) {
+      const t = text(el).replace(/[→›»>]+\s*$/, '').trim()
+      if (t && re.test(t) && visible(el)) add('generic-cta', el, `label: ${JSON.stringify(t)}`)
+    }
+  }
+
+  if (on('cream-background')) {
+    const c0 = P['cream-background']
+    for (const el of [document.body, document.documentElement, main].filter(Boolean)) {
+      const c = rgbList(getComputedStyle(el).backgroundColor)[0]
+      if (c && c.a > 0.9 && c.r >= c.g && c.g >= c.b && c.r - c.b >= (c0.minDiff ?? 6) && c.r - c.b <= (c0.maxDiff ?? 48) && c.r > (c0.minRed ?? 225)) { add('cream-background', el, `background: rgb(${c.r}, ${c.g}, ${c.b})`); break }
+    }
+  }
+
+  let stripes = 0
+  const avatars = []
+  for (const el of all) {
+    if (!(on('accent-stripe-card') || on('bento-grid') || on('initial-avatars')) || !visible(el)) continue
+    const s = getComputedStyle(el), r = el.getBoundingClientRect()
+    if (on('accent-stripe-card')) {
+      const sides = ['Top', 'Right', 'Bottom', 'Left'].map((k) => parseFloat(s[`border${k}Width`]) || 0)
+      const max = Math.max(...sides), rest = sides.filter((w) => w !== max)
+      if (max >= (P['accent-stripe-card'].minStripe ?? 3) && rest.length === 3 && rest.every((w) => w < max - 1) && parseFloat(s.borderTopLeftRadius) + parseFloat(s.borderBottomRightRadius) >= 8 && el.querySelector('h2,h3,h4') && stripes++ < 1) add('accent-stripe-card', el, `border widths ${sides.join('/')}px, radius ${s.borderTopLeftRadius}`)
+    }
+    if (on('bento-grid') && s.display === 'grid' && el.children.length >= (P['bento-grid'].minTiles ?? 5)) {
+      const spans = new Set([...el.children].map((c) => { const cs = getComputedStyle(c); return [cs.gridColumnStart, cs.gridColumnEnd].find((v) => /span/.test(v)) }).filter(Boolean))
+      const rounded = [...el.children].filter((c) => parseFloat(getComputedStyle(c).borderTopLeftRadius) >= (P['bento-grid'].minRadius ?? 12)).length
+      if (spans.size >= 2 && rounded >= (P['bento-grid'].minRounded ?? 4)) add('bento-grid', el, `${el.children.length} tiles, spans ${[...spans].join(', ')}`)
+    }
+    if (on('initial-avatars')) {
+      const a = P['initial-avatars']
+      const t = text(el)
+      if (r.width >= (a.minSize ?? 28) && r.width <= (a.maxSize ?? 96) && Math.abs(r.width - r.height) <= 8 && parseFloat(s.borderTopLeftRadius) >= r.width / 3 && /^\p{Lu}{1,3}$/u.test(t) && !el.querySelector('img')) avatars.push(el)
+    }
+  }
+  if (on('initial-avatars') && avatars.length >= (P['initial-avatars'].minCount ?? 2)) add('initial-avatars', avatars[0], `${avatars.length} round initial-letter avatars`)
+  if (on('fade-up-everywhere') && reveal >= (P['fade-up-everywhere'].minCount ?? 8)) add('fade-up-everywhere', document.body, `${reveal} elements with reveal/fade-up hooks`)
+  if (on('neon-glow') && glows.length >= (P['neon-glow'].minCount ?? 3)) add('neon-glow', glows[0], `${glows.length} elements with saturated glow shadows`)
+
+  return { hits, fonts: fontList, ignored }
+}

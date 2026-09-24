@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Slop fixture</title><style>
+@font-face { font-family: "Broken Face"; src: url(data:font/woff2;base64,AAAAAAAA) format("woff2"); }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #fbf8f1; }
+main > section { padding: 96px 32px; position: relative; }
+h1, h2, h3 { text-align: center; }
+h1 { font-size: 56px; }
+h1 em { font-family: Georgia, serif; font-style: italic; }
+.pill { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #eef2ff; font-size: 13px; }
+.grad { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
+.gtext { background: linear-gradient(90deg, #4f46e5, #a855f7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.glass { backdrop-filter: blur(16px); background: rgba(255, 255, 255, .4); width: 400px; height: 120px; }
+.blob { position: absolute; top: 0; left: 0; width: 400px; height: 400px; border-radius: 50%; filter: blur(80px); background: #8b5cf6; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.card, .stat, .btn { border-radius: 16px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .1); }
+.card { padding: 24px; }
+.card svg { width: 24px; height: 24px; }
+.stat { font-size: 48px; font-weight: 700; padding: 16px; width: 200px; }
+.btn { background: #6366f1; color: #fff; padding: 12px 20px; display: inline-block; width: 160px; height: 90px; }
+.mono { font-family: "IBM Plex Mono", monospace; }
+.sys { font-family: Arial, sans-serif; }
+.broken { font-family: "Broken Face", serif; }
+.bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.bento > div { border-radius: 16px; background: #eee; height: 80px; }
+.bento .w2 { grid-column: span 2; } .bento .w3 { grid-column: span 3; }
+.neon { text-shadow: 0 0 24px #ff00ff; }
+.stripe { border: 1px solid #ddd; border-left: 6px solid #6366f1; border-radius: 12px; padding: 16px; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; background: #ddd; display: flex; align-items: center; justify-content: center; }
+</style></head><body><main>
+<section class="grad"><div class="blob"></div><span class="pill">Nowość w mieście</span><h1>Transform your <em>smile</em> today</h1><p>Welcome to the future of dentistry.</p><a class="btn" href="#">Dowiedz się więcej</a></section>
+<section><h2>Why us ✨</h2><div class="cards">
+<div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Fast</h3><p>We are fast.</p></div>
+<div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Cheap</h3><p>We are cheap.</p></div>
+<div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Good</h3><p>We are good.</p></div>
+</div></section>
+<section><h2 class="gtext">🚀 Our numbers</h2><div class="stat">500+</div><div class="stat">98%</div><div class="glass">glass panel</div></section>
+<section><h2>Zaufali nam</h2><img alt="" width="80" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></section>
+<section><h2 class="mono">Tech details</h2><h3 class="sys">System heading</h3><p class="broken">Broken font text</p>
+<div class="bento"><div class="w2">a</div><div class="w3">b</div><div>c</div><div class="w2">d</div><div>e</div></div>
+<p><span class="neon">glow one</span> <span class="neon">glow two</span> <span class="neon">glow three</span></p></section>
+<section><h2>Opinions</h2><div class="stripe"><h3>Great service</h3><p>Loved it.</p></div>
+<div class="avatar">AK</div><div class="avatar">MN</div>
+<div class="reveal">1</div><div class="reveal">2</div><div class="reveal">3</div><div class="reveal">4</div>
+<div class="reveal">5</div><div class="reveal">6</div><div class="reveal">7</div><div class="reveal">8</div></section>
+</main></body></html>

@@ -1,0 +1,105 @@
+# Manual rubric: 8 dimensions scored 0-2. The CLI measures form; this rubric asks whether the form
+# follows from the context. It is an assessment, not a measurement, and it does not replace testing
+# with real users. Scoring 2 always requires evidence (a selector, file, screenshot or a quote from
+# the brief). Without a brief, "context" and "truth" can score at most 1.
+version: "2026.09"
+threshold: 12
+max: 16
+dimensions:
+  - id: context
+    title: User context
+    questions:
+      - id: C1
+        ask: "Can you name the visitor, the job they came to do and their main worry, using the brief?"
+        evidence: "Quote from the brief + where the page answers it"
+      - id: C2
+        ask: "Does the order of sections follow that job (first what the visitor needs first)?"
+        evidence: "Section order vs. the visitor's questions"
+    scoring: { 2: "C1 and C2 yes, with evidence", 1: "one of them, or no brief available", 0: "page is for a generic 'customer'" }
+    requiresBrief: true
+  - id: truth
+    title: Truth of content
+    questions:
+      - id: T1
+        ask: "Does every number, review, client logo and team/place photo come from the brief, or is it labelled as an illustration?"
+        evidence: "List of claims and where each comes from"
+      - id: T2
+        ask: "Are dates and sources shown next to stats and reviews?"
+        evidence: "Selectors of the source/date notes"
+    scoring: { 2: "everything sourced or labelled", 1: "minor gaps, nothing invented", 0: "invented proof" }
+    requiresBrief: true
+    blocker: fabricated-proof
+  - id: recognizability
+    title: Recognisability
+    questions:
+      - id: R1
+        ask: "Cover the logo and the name. After the hero and one section, can you tell which business and trade this is?"
+        evidence: "Selector or screenshot + one sentence on what gives it away"
+      - id: R2
+        ask: "Point to 2-3 deliberate form signals (type, colour, material, motif) that come from what the business does."
+        evidence: "Signals linked to the brief or the content"
+    scoring: { 2: "R1 yes and at least two signals in R2", 1: "one of the two", 0: "neither" }
+  - id: hierarchy
+    title: Hierarchy
+    questions:
+      - id: H1
+        ask: "On a phone, is the primary action (call, book, ask) visible without hunting?"
+        evidence: "Screenshot at 390px + selector of the action"
+      - id: H2
+        ask: "Is there one clear focal point per screen instead of everything competing?"
+        evidence: "Screens where attention splits, if any"
+    scoring: { 2: "both yes", 1: "one", 0: "neither" }
+  - id: usability
+    title: Usability and states
+    questions:
+      - id: U1
+        ask: "Do forms show validation, errors and a success state?"
+        evidence: "Selectors or screenshots of the states"
+      - id: U2
+        ask: "Does the layout survive long names, empty lists and 390px width?"
+        evidence: "What was tried and where it broke, if anywhere"
+    scoring: { 2: "states exist and hold up", 1: "happy path only", 0: "critical flow broken" }
+    blocker: broken-critical-flow
+  - id: accessibility
+    title: Accessibility
+    questions:
+      - id: A1
+        ask: "Is keyboard focus visible on every interactive element?"
+        evidence: "Tab through the page; note elements without focus"
+      - id: A2
+        ask: "Is meaning ever carried by colour alone, and is text contrast checked?"
+        evidence: "Contrast tool output or selectors"
+      - id: A3
+        ask: "Do inputs have labels and images meaningful alt text?"
+        evidence: "Selectors"
+    scoring: { 2: "all three fine", 1: "minor gaps", 0: "focus invisible or colour-only meaning" }
+    blocker: invisible-focus-or-colour-only
+  - id: motion-imagery
+    title: Motion and imagery
+    questions:
+      - id: M1
+        ask: "Does every image and animation have a named job (show the place, the product, the result)?"
+        evidence: "List of images/animations with their job"
+      - id: M2
+        ask: "Is prefers-reduced-motion respected?"
+        evidence: "CSS or behaviour with reduced motion on"
+    scoring: { 2: "every item has a job and reduced motion works", 1: "some filler", 0: "decoration only" }
+  - id: execution
+    title: Execution
+    questions:
+      - id: E1
+        ask: "Is there one consistent system (semantic tokens, 2-3 radii, one elevation logic)?"
+        evidence: "Token file or CSS variables"
+      - id: E2
+        ask: "Is the page responsive and within a reasonable performance budget?"
+        evidence: "Lighthouse or WebPageTest numbers, breakpoints checked"
+    scoring: { 2: "consistent and responsive", 1: "mostly", 0: "ad-hoc components, heavy effects" }
+blockers:
+  - id: fabricated-proof
+    title: Invented reviews, numbers, logos or photos presented as the business's own
+  - id: broken-critical-flow
+    title: A critical flow (phone, booking, contact form) cannot be completed
+  - id: invisible-focus-or-colour-only
+    title: Invisible keyboard focus, or meaning carried by colour alone
+  - id: banned-font
+    title: Typeface from the banlist (set automatically from an open banned-font finding)

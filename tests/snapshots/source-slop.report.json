@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "tool": {
+    "name": "slop-verifier",
+    "version": "<version>",
+    "rulesetVersion": "2026.09",
+    "banlistVersion": "2026.09"
+  },
+  "generatedAt": "<date>",
+  "notice": "This report is a signal for review, not a verdict. No finding does not mean good design, and a finding does not mean the page was made by AI.",
+  "target": {
+    "kind": "dir",
+    "value": "tests/fixtures/source/slop"
+  },
+  "scope": {
+    "preset": "default",
+    "config": null,
+    "failOn": "P1",
+    "viewports": [],
+    "pages": [],
+    "files": 4,
+    "rulesOff": [],
+    "ignore": {
+      "selectors": [],
+      "paths": []
+    }
+  },
+  "summary": {
+    "P1": 1,
+    "P2": 4,
+    "P3": 2,
+    "accepted": 0,
+    "exitCode": 2
+  },
+  "findings": [
+    {
+      "id": "SV-7075a8c2",
+      "rule": "banned-font",
+      "title": "Typeface from the banlist",
+      "severity": "P1",
+      "confidence": "high",
+      "why": "The strongest single tell of generated pages and free templates: models converge on the same handful of families (Inter, Space Grotesk, Geist, Playfair Display...). The banlist is an opinion about overuse in generated pages, not about the quality of the typefaces.",
+      "fix": "Pick a pair that fits the business (material, era, tone) and is not on the list. System faces belong only in the fallback part of the stack. If the brand really owns this face, record an exception with the brandbook reference.",
+      "detect": "DOM: the first computed font-family of any element with its own text is on the banlist. Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/banned-font.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 4,
+          "actual": "Google Fonts: Playfair Display → \"Playfair Display\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 1,
+          "actual": "next/font/google import Inter → \"Inter\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 2,
+          "actual": "'@fontsource/poppins → \"poppins\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/tailwind.config.js",
+          "line": 5,
+          "actual": "sans: ['Montserrat' → \"Montserrat\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 3,
+          "actual": "--font-display: \"Space Grotesk\", system-ui, sans-serif → \"Space Grotesk\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 6,
+          "actual": "font-family: \"Space Grotesk\", sans-serif → \"Space Grotesk\""
+        }
+      ],
+      "evidenceTotal": 6
+    },
+    {
+      "id": "SV-69bce842",
+      "rule": "default-palette",
+      "title": "Tailwind default indigo/violet as the brand colour",
+      "severity": "P2",
+      "confidence": "high",
+      "why": "Buttons and headings painted with the exact Tailwind defaults (indigo-500/600, violet-500/600, purple-500/600) are the model's idea of a \"modern button\", not a brand decision.",
+      "fix": "Take the primary colour from the client (logo, signage, material).",
+      "detect": "Computed background or text colour of links, buttons and h1-h3 equals one of the listed hex values; in source, bg-/text-/border- utilities with those shades or the hex in a colour declaration.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/default-palette.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 9,
+          "actual": "bg-indigo-600"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 4,
+          "actual": "--primary: #6366f1"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 11,
+          "actual": "color: #7c3aed"
+        }
+      ],
+      "evidenceTotal": 3
+    },
+    {
+      "id": "SV-d83b9e03",
+      "rule": "glassmorphism",
+      "title": "Glassmorphism panels",
+      "severity": "P2",
+      "confidence": "medium",
+      "why": "Translucent blurred panels spread far beyond the contexts where they made sense.",
+      "fix": "Opaque surfaces with a border or one shadow level. A blurred sticky header is fine and is not flagged.",
+      "detect": "backdrop-filter: blur() with a background alpha below 0.9 on an element narrower than 85% of the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM and source).",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/glassmorphism.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 8,
+          "actual": "backdrop-blur-lg"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 9,
+          "actual": "backdrop-filter: blur("
+        }
+      ],
+      "evidenceTotal": 2
+    },
+    {
+      "id": "SV-f6d33f33",
+      "rule": "gradient-text",
+      "title": "Gradient-filled text",
+      "severity": "P2",
+      "confidence": "high",
+      "why": "Decoration without meaning, typical for generated H1s and stat numbers; it also makes contrast hard to verify.",
+      "fix": "Solid text colour; emphasise with weight, size or one accent colour.",
+      "detect": "background-clip:text with a gradient on an element with text; in source, background-clip:text or bg-clip-text.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/gradient-text.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 7,
+          "actual": "bg-clip-text"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 10,
+          "actual": "background-clip: text"
+        }
+      ],
+      "evidenceTotal": 2
+    },
+    {
+      "id": "SV-227af995",
+      "rule": "purple-gradient",
+      "title": "Purple, indigo or blue-violet gradient",
+      "severity": "P2",
+      "confidence": "medium",
+      "why": "\"Purple gradient on white\" is the most recognised default of generated pages; it comes from the training data, not from the brand.",
+      "fix": "Use a flat surface or a photo from the brand's world; a gradient only between two documented brand tones.",
+      "detect": "A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35); in source, hex stops in *-gradient() and Tailwind from-/to- utilities.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/purple-gradient.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 7,
+          "actual": "from-indigo-500 to-purple-600"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 8,
+          "actual": "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 10,
+          "actual": "linear-gradient(90deg, #4f46e5, #a855f7)"
+        }
+      ],
+      "evidenceTotal": 3
+    },
+    {
+      "id": "SV-be0f81f0",
+      "rule": "fade-up-everywhere",
+      "title": "Scroll reveal on every element",
+      "severity": "P3",
+      "confidence": "medium",
+      "why": "Motion for its own sake; one planned motion moment does more.",
+      "fix": "One signature motion, everything else static, and respect prefers-reduced-motion.",
+      "detect": "8 or more elements with data-aos, data-reveal, .fade-up, .reveal or .animate-on-scroll hooks.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/fade-up-everywhere.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 7,
+          "actual": "data-aos="
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 8,
+          "actual": "data-aos="
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 9,
+          "actual": "data-aos="
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 10,
+          "actual": "class=\"card fade-up"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 11,
+          "actual": "class=\"card fade-up"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 12,
+          "actual": "class=\"card fade-up"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 13,
+          "actual": "class=\"card reveal"
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 14,
+          "actual": "class=\"card reveal"
+        }
+      ],
+      "evidenceTotal": 8
+    },
+    {
+      "id": "SV-133f20a1",
+      "rule": "grey-font",
+      "title": "Grey-list typeface",
+      "severity": "P3",
+      "confidence": "high",
+      "why": "These faces are the usual \"distinctive\" recommendations in prompting guides and blog posts, so models fall into them as soon as Inter is forbidden. Fine occasionally, a tell when reflexive.",
+      "fix": "Use it only with a reason tied to the business, and never two grey-list faces together.",
+      "detect": "Same as banned-font, against the grey list.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/grey-font.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 4,
+          "actual": "Google Fonts: Inter Tight → \"Inter Tight\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/theme.css",
+          "line": 7,
+          "actual": "font-family: Inter Tight, sans-serif → \"Inter Tight\""
+        }
+      ],
+      "evidenceTotal": 2
+    }
+  ],
+  "exceptions": []
+}
