@@ -184,8 +184,9 @@ export function collect(args) {
 
   // Emoji_Presentation (or a pictograph forced to emoji with VS16) only: the wider Extended_Pictographic
   // class also covers arrows and stars (↗ ★) that are ordinary typography.
-  const emoji = /^\s*(\p{Emoji_Presentation}|\p{Extended_Pictographic}️|\p{Regional_Indicator})/u
-  const emojiEnd = /(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\s*$/u
+  // ©️ ®️ ™️ are legal marks, not icons, even with VS16.
+  const emoji = /^\s*(?![©®™])(\p{Emoji_Presentation}|\p{Extended_Pictographic}️|\p{Regional_Indicator})/u
+  const emojiEnd = /(?![©®™])(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\s*$/u
   // The first or last piece of content of an element, when that piece is the element's own text node.
   const edgeText = (el, last) => {
     const kids = [...el.childNodes].filter((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 ? /** @type {HTMLElement} */ (n).innerText || '' : '').trim())
@@ -309,8 +310,9 @@ export function collect(args) {
     for (const p of parents) {
       // A card opens with the icon (icon before the heading, not inside it: accordion chevrons and
       // trailing arrows do not count), and the cards sit side by side (at least two share a row).
+      const iconOf = (c) => [...c.querySelectorAll('*')].find(isIcon)
       const leadingIcon = (c) => {
-        const icon = [...c.querySelectorAll('*')].find(isIcon), h = c.querySelector('h3,h4,[class*=title]')
+        const icon = iconOf(c), h = c.querySelector('h3,h4,[class*=title]')
         return icon && h && c.querySelector('p') && !h.contains(icon) && !!(h.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_PRECEDING)
       }
       const kids = [...p.children].filter((c) => visible(c) && leadingIcon(c))
@@ -318,6 +320,8 @@ export function collect(args) {
       const widths = same.map((c) => Math.round(c.getBoundingClientRect().width))
       const tops = same.map((c) => Math.round(c.getBoundingClientRect().top))
       const sideBySide = tops.some((t, i) => tops.some((u, j) => i !== j && Math.abs(t - u) <= 4))
+      // A star on every card is a rating (review cards), not an icon system; ⭐ among other emoji is an icon.
+      if (same.length && same.every((c) => /^[⭐★☆🌟]/u.test((iconOf(c)?.textContent || '').trim()))) continue
       if (same.length >= (g.minCards ?? 3) && sideBySide && Math.max(...widths) - Math.min(...widths) <= (g.widthTolerance ?? 8)) add('icon-card-grid', p, `${same.length} identical icon cards (${widths[0]}px wide)`)
     }
   }

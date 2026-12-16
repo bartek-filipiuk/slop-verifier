@@ -14,7 +14,7 @@ Drop the icon, or use one consistent SVG set or a real photo.
 
 ## How it is detected
 
-Any element with short text (a div logo, a pill, a card icon, a list item) whose own text starts with an emoji-presentation character, or a heading, button or link whose own text ends with one. Arrows and stars without emoji presentation (↗, →, ★) do not count.
+Any element with short text (a div logo, a pill, a card icon, a list item) whose own text starts with an emoji-presentation character, or a heading, button or link whose own text ends with one. Arrows and stars without emoji presentation (↗, →, ★) and the marks ©️ ®️ ™️ do not count.
 
 ## Parameters
 
