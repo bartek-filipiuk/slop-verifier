@@ -79,6 +79,17 @@ test('colors-hex.html and colors-oklch.html: the same page in Tailwind v3 hex an
   assert.ok(!palette.some((a) => /21\.6|0\.216/.test(a)), 'stone text on the price-list link is not a palette hit')
 })
 
+test('colors-edge.html: default-palette matches within maxDistance and reads alpha from the value', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('colors-edge.html')
+  const hit = new Set(domOnly(report, 'default-palette').map((e) => e.selector))
+  assert.ok(hit.has('#near'), 'distance ~1.7 matches')
+  assert.ok(!hit.has('#far'), 'distance ~5.2 does not')
+  assert.ok(hit.has('#alpha-in'), 'alpha 0.501 is above the 0.5 threshold')
+  // The colour is painted opaque, so a translucent value keeps its exact channels.
+  assert.match(domOnly(report, 'default-palette').find((e) => e.selector === '#alpha-in').actual, /= rgb\(97, 95, 255\)$/)
+  assert.ok(!hit.has('#alpha-out'), 'alpha 0.499 is not')
+})
+
 test('cliche-pl.html: inflected Polish clichés in headings, title and meta; body text needs 3 different phrases', { skip, timeout: 120000 }, async () => {
   const { report } = await scan('cliche-pl.html')
   const ev = domOnly(report, 'cliche-copy').filter((e) => e.viewport.startsWith('desktop')).map((e) => e.actual)
