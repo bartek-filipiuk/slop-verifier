@@ -193,10 +193,31 @@ export function collect(args) {
   if (on('cliche-copy')) {
     const c = P['cliche-copy']
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const cliche = new RegExp([...(c.patterns || []), ...(c.extraPhrases || []).map(esc)].join('|'), 'iu')
-    const targets = [...document.querySelectorAll('h1,h2,h3')].filter(visible)
-    if (h1) { const lead = h1.parentElement && h1.parentElement.querySelector('p'); if (lead) targets.push(lead) }
-    for (const el of targets) { const m = cliche.exec(text(el)); if (m) add('cliche-copy', el, `"${m[0]}" in ${JSON.stringify(text(el).slice(0, 90))}`) }
+    // One entry = one phrase (Polish stems cover the inflected forms), so the body-text threshold
+    // counts different phrases, not repetitions of the same one.
+    const phrases = [...(c.patterns || []), ...(c.extraPhrases || []).map(esc)].map((p) => new RegExp(p, 'iu'))
+    // Matches sorted left to right; the reported phrase runs to the end of its last word (stems are partial).
+    const find = (t) => phrases.map((re, i) => ({ i, m: re.exec(t) })).filter((x) => x.m)
+      .map(({ i, m }) => ({ i, at: m.index, phrase: m[0] + /^\p{L}*/u.exec(t.slice(m.index + m[0].length))[0] })).sort((a, b) => a.at - b.at)
+    const targets = [...document.querySelectorAll('h1,h2,h3')].filter(visible).map((el) => ({ el, t: text(el), where: '' }))
+    if (h1) { const lead = h1.parentElement && h1.parentElement.querySelector('p'); if (lead) targets.push({ el: lead, t: text(lead), where: '' }) }
+    const title = document.querySelector('title'), meta = document.querySelector('meta[name=description]')
+    if (title) targets.push({ el: title, t: document.title, where: 'title ' })
+    if (meta) targets.push({ el: meta, t: meta.getAttribute('content') || '', where: 'meta description ' })
+    const used = new Set()
+    for (const { el, t, where } of targets) {
+      const found = find(t)
+      for (const f of found) used.add(f.i)
+      if (found.length) add('cliche-copy', el, `"${found[0].phrase}" in ${where}${JSON.stringify(t.slice(0, 90))}`)
+    }
+    // Body text: each phrase once, at its first element; phrases already reported above are not repeated.
+    const body = new Map()
+    for (const el of all) {
+      if (!directText(el) || el.closest('h1,h2,h3,blockquote,q') || targets.some((x) => x.el === el) || !visible(el)) continue
+      for (const f of find(text(el))) if (!used.has(f.i) && !body.has(f.i)) body.set(f.i, { el, phrase: f.phrase })
+    }
+    const distinct = used.size + body.size
+    if (distinct >= (c.minBodyPhrases ?? 3)) for (const { el, phrase } of body.values()) add('cliche-copy', el, `"${phrase}" in ${JSON.stringify(text(el).slice(0, 90))} (${distinct} different stock phrases on the page)`)
   }
 
   if (on('eyebrow-pill') && h1) {
