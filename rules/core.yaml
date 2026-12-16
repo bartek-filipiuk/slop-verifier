@@ -178,7 +178,10 @@ rules:
     title: Emoji used as icons
     why: A shortcut instead of an icon system; emoji render differently on every OS and read as filler.
     fix: Drop the icon, or use one consistent SVG set or a real photo.
-    detect: A heading, list item, button, link or short text starts with an emoji-presentation character.
+    detect: >-
+      Any element with short text (a div logo, a pill, a card icon, a list item) whose own text starts
+      with an emoji-presentation character, or a heading, button or link whose own text ends with one.
+      Arrows and stars without emoji presentation (↗, →, ★) do not count.
     sources: [FTN, KRB, SD]
     params: { maxTextLength: 140 }
     implementation: { dom: "collect#emoji-icon" }
@@ -273,7 +276,10 @@ rules:
     title: Grid of identical icon cards
     why: Icon in a tinted square, title, one sentence, times three - the universal "features" block.
     fix: A list with prices and durations, a photo per service, or one strong service with details.
-    detect: At least 3 same-class siblings of equal width (within 8px), each with a small icon (max 72px), a heading and a paragraph.
+    detect: >-
+      At least 3 same-class siblings of equal width (within 8px), each opening with a small icon (max
+      72px: an svg, an image in an icon wrapper, an icon-font glyph such as Font Awesome, Bootstrap
+      Icons or Material Icons/Symbols, or a single emoji), followed by a heading and a paragraph.
     sources: [IMP, PRG, SD]
     params: { minCards: 3, maxIconSize: 72, widthTolerance: 8 }
     implementation: { dom: "collect#icon-card-grid" }
