@@ -177,16 +177,32 @@ export function collect(args) {
     fontList.push({ family: f.family, heading: f.heading, inMain: f.inMain, elements: f.elements, loaded, variants: Object.values(f.variants) })
   }
 
+  // Emoji_Presentation (or a pictograph forced to emoji with VS16) only: the wider Extended_Pictographic
+  // class also covers arrows and stars (↗ ★) that are ordinary typography.
   const emoji = /^\s*(\p{Emoji_Presentation}|\p{Extended_Pictographic}️|\p{Regional_Indicator})/u
-  if (on('emoji-icon') || on('sparkle-icon')) {
-    const maxLen = (P['emoji-icon'] || {}).maxTextLength ?? 140
+  const emojiEnd = /(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\s*$/u
+  // The first or last piece of content of an element, when that piece is the element's own text node.
+  const edgeText = (el, last) => {
+    const kids = [...el.childNodes].filter((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 ? /** @type {HTMLElement} */ (n).innerText || '' : '').trim())
+    const n = kids[last ? kids.length - 1 : 0]
+    return n && n.nodeType === 3 ? n.textContent : ''
+  }
+  if (on('emoji-icon')) {
+    // Any element that owns the emoji: a div logo, a pill, a card icon, a heading or CTA ending in one.
+    const maxLen = P['emoji-icon'].maxTextLength ?? 140
+    for (const el of all) {
+      if (!directText(el) || !visible(el)) continue
+      const t = text(el)
+      if (t && t.length < maxLen && (emoji.test(edgeText(el)) || (el.matches('h1,h2,h3,h4,a,button,[role=button]') && emojiEnd.test(edgeText(el, true))))) add('emoji-icon', el, `text: ${JSON.stringify(t.slice(0, 60))}`)
+    }
+  }
+  if (on('sparkle-icon')) {
     for (const el of document.body.querySelectorAll('h1,h2,h3,h4,li,button,a,dt,summary,span,p,small,[class*=icon]')) {
       if (!visible(el) || el.closest('nextjs-portal')) continue
       const t = text(el)
-      if (on('emoji-icon') && t && t.length < maxLen && emoji.test(t) && ![...el.children].some((c) => emoji.test(text(c)) && text(c) === t)) add('emoji-icon', el, `text: ${JSON.stringify(t.slice(0, 60))}`)
-      if (on('sparkle-icon') && /✨|🌟|⭐️?\s*$/u.test(t) && t.length < 80 && ![...el.children].some((c) => text(c) === t)) add('sparkle-icon', el, `text: ${JSON.stringify(t.slice(0, 40))}`)
+      if (/✨|🌟|⭐️?\s*$/u.test(t) && t.length < 80 && ![...el.children].some((c) => text(c) === t)) add('sparkle-icon', el, `text: ${JSON.stringify(t.slice(0, 40))}`)
     }
-    if (on('sparkle-icon')) for (const el of document.querySelectorAll('svg[class*=sparkle], [data-lucide*=sparkle], .lucide-sparkles, .lucide-sparkle')) if (visible(el)) add('sparkle-icon', el, `class: ${el.getAttribute('class') || el.getAttribute('data-lucide')}`)
+    for (const el of document.querySelectorAll('svg[class*=sparkle], [data-lucide*=sparkle], .lucide-sparkles, .lucide-sparkle')) if (visible(el)) add('sparkle-icon', el, `class: ${el.getAttribute('class') || el.getAttribute('data-lucide')}`)
   }
 
   const h1 = [...document.querySelectorAll('h1')].find(visible)
@@ -250,8 +266,19 @@ export function collect(args) {
   if (on('icon-card-grid')) {
     const g = P['icon-card-grid']
     const parents = new Set()
-    for (const icon of document.body.querySelectorAll('svg, [class*=icon] img')) {
-      const r = icon.getBoundingClientRect(); if (!r.width || r.width > (g.maxIconSize ?? 72) || r.height > (g.maxIconSize ?? 72)) continue
+    // An icon is an svg, an image in an icon wrapper, an icon-font glyph (Font Awesome, Bootstrap Icons,
+    // Material Icons/Symbols) or an element holding a single emoji. Glyphs are measured by their text.
+    const singleEmoji = /^(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)(?:\p{Emoji_Modifier}|\uFE0F|\u200D(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})\uFE0F?)*$/u
+    const fontIcon = /(^|\s)(fa[srlbdt]?|fa-[\w-]+|bi|bi-[\w-]+|material-icons[\w-]*|material-symbols-[\w-]+)(\s|$)/
+    const glyph = (el) => !el.children.length && (/^(I|SPAN)$/.test(el.tagName) && fontIcon.test(el.getAttribute('class') || '') ? 'font' : el.textContent.length <= 16 && singleEmoji.test(el.textContent.trim()) ? 'emoji' : '')
+    const isIcon = (el) => el.matches('svg, [class*=icon] img') || (el instanceof HTMLElement && !!glyph(el))
+    const iconRect = (el) => {
+      if (el instanceof HTMLElement && el.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(el); const r = range.getBoundingClientRect(); if (r.width) return r }
+      return el.getBoundingClientRect()
+    }
+    for (const icon of document.body.querySelectorAll('*')) {
+      if (!isIcon(icon) || skipped(icon)) continue
+      const r = iconRect(icon); if (!r.width || r.width > (g.maxIconSize ?? 72) || r.height > (g.maxIconSize ?? 72)) continue
       let card = icon.parentElement
       for (let i = 0; card && i < 4 && !card.querySelector('h3,h4,[class*=title]'); i++) card = card.parentElement
       if (card && card.parentElement) parents.add(card.parentElement)
@@ -260,7 +287,7 @@ export function collect(args) {
       // A card opens with the icon (icon before the heading, not inside it: accordion chevrons and
       // trailing arrows do not count), and the cards sit side by side (at least two share a row).
       const leadingIcon = (c) => {
-        const icon = c.querySelector('svg, [class*=icon] img'), h = c.querySelector('h3,h4,[class*=title]')
+        const icon = [...c.querySelectorAll('*')].find(isIcon), h = c.querySelector('h3,h4,[class*=title]')
         return icon && h && c.querySelector('p') && !h.contains(icon) && !!(h.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_PRECEDING)
       }
       const kids = [...p.children].filter((c) => visible(c) && leadingIcon(c))

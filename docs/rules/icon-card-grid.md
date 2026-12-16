@@ -14,7 +14,7 @@ A list with prices and durations, a photo per service, or one strong service wit
 
 ## How it is detected
 
-At least 3 same-class siblings of equal width (within 8px), each with a small icon (max 72px), a heading and a paragraph.
+At least 3 same-class siblings of equal width (within 8px), each opening with a small icon (max 72px: an svg, an image in an icon wrapper, an icon-font glyph such as Font Awesome, Bootstrap Icons or Material Icons/Symbols, or a single emoji), followed by a heading and a paragraph.
 
 ## Parameters
 

@@ -346,8 +346,9 @@ files are distributed.
 
 `slop-verifier` wskazuje na stronie WWW generyczne, szablonowe wzorce typowe dla stron
 generowanych przez modele: kroje z banlisty (Inter, Space Grotesk, Manrope…), fioletowe gradienty,
-glassmorphism, pigułki nad H1, frazesy w nagłówkach („Witamy na naszej stronie”, „najwyższej
-jakości”), identyczne karty z ikonką i liczby bez źródła. Renderuje stronę w Chromium (computed
+glassmorphism, pigułki nad H1, frazesy w nagłówkach i tytule strony („Witamy na naszej stronie”,
+„najwyższej jakości”, „Najwyższa jakość”, także w odmianie), identyczne karty z ikonką (również z
+emoji) i liczby bez źródła. Renderuje stronę w Chromium (computed
 styles) albo skanuje źródła bez przeglądarki. Wynik: Markdown, JSON, SARIF.
 
 **To sygnał do przeglądu, nie wyrok.** Narzędzie nie mówi „to zrobiło AI” ani „to dobry projekt”.

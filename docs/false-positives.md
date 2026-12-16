@@ -17,6 +17,7 @@ Decisions: **threshold** (rule changed), **exception** (legitimate; use `excepti
 | 2026-09 | `cream-background` | Bakeries, cafés, paper and craft businesses | exception: P3 only, documented in the rule's `falsePositives` |
 | 2026-09 | `accent-word` | Editorial brands that use italic emphasis as identity | exception with the brandbook reference |
 | 2026-12 | `cliche-copy` | "Kompleksowa obsługa samochodów osobowych" as the only stock phrase in a caption (benchmark: astra, fable) | threshold: outside h1-h3, the hero lead, title and meta description, phrases count only when the page uses 3+ different list entries; blockquote and q are skipped |
+| 2026-12 | `emoji-icon` | Arrows and stars (↗ →, ★) in links and ratings matched by a wider `Extended_Pictographic` prototype (4 benchmark mockups) | won't widen: the rule stays on `Emoji_Presentation` (or a pictograph with VS16); regression fixture `tests/fixtures/dom/emoji-guard.html` |
 
 ## Reporting a false positive
 

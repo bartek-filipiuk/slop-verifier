@@ -94,3 +94,17 @@ test('cliche-pl-guard.html: one stock phrase in body text, quotes and English co
   const { report } = await scan('cliche-pl-guard.html')
   assert.deepEqual(report.findings.filter((f) => f.rule === 'cliche-copy'), [])
 })
+
+test('emoji.html: emoji in a div logo, a pill and at the end of a heading; emoji and icon-font cards are icon cards', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('emoji.html')
+  const emoji = domOnly(report, 'emoji-icon').map((e) => e.actual)
+  for (const t of ['✨ Stolarnia Dąb', '🚀 Nowa pracownia 2026', 'Gotowe? 🎉', '⭐', '❤️']) assert.ok(emoji.some((a) => a.includes(JSON.stringify(t))), `${t} not in ${emoji.join(' | ')}`)
+  const grids = domOnly(report, 'icon-card-grid').map((e) => e.selector)
+  assert.ok(grids.some((s) => s.includes('#emoji-cards')), grids.join(' | '))
+  assert.ok(grids.some((s) => s.includes('#font-cards')), grids.join(' | '))
+})
+
+test('emoji-guard.html: arrows, black stars, inline emoji and icon-less cards do not fire', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('emoji-guard.html')
+  assert.deepEqual(report.findings.filter((f) => ['emoji-icon', 'icon-card-grid'].includes(f.rule)).map((f) => f.evidence[0].actual), [])
+})
