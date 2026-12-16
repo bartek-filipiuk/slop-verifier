@@ -78,3 +78,19 @@ test('colors-hex.html and colors-oklch.html: the same page in Tailwind v3 hex an
   assert.ok(palette.some((a) => /oklch\(.+\) = rgb\(97, 95, 255\)/.test(a)), palette.join(' | '))
   assert.ok(!palette.some((a) => /21\.6|0\.216/.test(a)), 'stone text on the price-list link is not a palette hit')
 })
+
+test('cliche-pl.html: inflected Polish clichés in headings, title and meta; body text needs 3 different phrases', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('cliche-pl.html')
+  const ev = domOnly(report, 'cliche-copy').filter((e) => e.viewport.startsWith('desktop')).map((e) => e.actual)
+  for (const re of [/"Najwyższa jakość" in "Najwyższa jakość"/, /"Indywidualnego podejścia"/, /"Kompleksowa obsługa"/, /in title .*"Kompleksowe Rozwiązania"|"Kompleksowe Rozwiązania" in title/, /"najwyższej jakości" in meta description/]) {
+    assert.ok(ev.some((a) => re.test(a)), `${re} not in ${ev.join(' | ')}`)
+  }
+  assert.ok(ev.some((a) => /"szeroką gamę".*different stock phrases/.test(a)), ev.join(' | '))
+  assert.ok(ev.some((a) => /"pełną satysfakcję"/.test(a)), ev.join(' | '))
+  assert.ok(!ev.some((a) => /Zaufany partner|konkurencyjne/i.test(a)), 'blockquote is not scanned')
+})
+
+test('cliche-pl-guard.html: one stock phrase in body text, quotes and English copy stay silent', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('cliche-pl-guard.html')
+  assert.deepEqual(report.findings.filter((f) => f.rule === 'cliche-copy'), [])
+})

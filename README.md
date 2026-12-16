@@ -18,8 +18,9 @@ scanning.
   lists rules and evidence.
 - Not an accessibility or performance audit. Use [axe](https://github.com/dequelabs/axe-core) and
   Lighthouse for that.
-- Not a copy editor. Copy is only checked against an explicit phrase list (English and Polish). There
-  is no rule on em/en dashes: in Polish they are correct typography.
+- Not a copy editor. Copy is only checked against an explicit phrase list (English and Polish; the
+  Polish entries match inflected forms). There is no rule on em/en dashes: in Polish they are
+  correct typography.
 - No LLM in the detection path. Rules are deterministic; a model may only take part in the manual
   rubric.
 
