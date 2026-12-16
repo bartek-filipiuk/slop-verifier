@@ -106,12 +106,20 @@ for (const [file, what] of [
   ['cliche-pl-guard.html', 'one stock phrase in body text, quotes and English copy'],
   ['cliche-pl-quotes.html', 'q inside p, blockquote inside a div, text in quotation marks, a tailor\'s "szyty na miarę"'],
   ['cliche-pl-reviews.html', 'review, testimonial and opinion blocks and cite'],
+  ['cliche-pl-reviews-id.html', 'a reviews section marked only by id, and „…“ »…« ‚…’ quotation marks'],
 ]) {
   test(`${file}: ${what} stay silent`, { skip, timeout: 120000 }, async () => {
     const { report } = await scan(file)
     assert.deepEqual(report.findings.filter((f) => f.rule === 'cliche-copy').flatMap((f) => f.evidence.map((e) => e.actual)), [])
   })
 }
+
+test('a "preview" class on body does not silence the page text', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('cliche-pl-preview-body.html')
+  // The first paragraph is the lead under h1 and is always checked; the second one is body text.
+  const where = report.findings.filter((f) => f.rule === 'cliche-copy').flatMap((f) => f.evidence.map((e) => e.selector))
+  assert.ok(where.some((sel) => sel.endsWith('p:nth-of-type(2)')), `body text must still be read, got ${JSON.stringify(where)}`)
+})
 
 test('one noisy rule cannot use up the hit budget of the others', { skip, timeout: 120000 }, async () => {
   const rows = Array.from({ length: 140 }, (_, i) => `<tr><td>Funkcja ${i}</td><td>✅</td><td>❌</td><td>✅</td></tr>`).join('')

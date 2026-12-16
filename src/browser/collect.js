@@ -238,7 +238,11 @@ export function collect(args) {
     // Body text: each phrase once, at its first element; phrases already reported above are not repeated.
     // Other people's words do not count: headings (handled above), quotes, citations, review and
     // testimonial blocks, and anything between quotation marks.
-    const quoted = 'h1,h2,h3,blockquote,q,cite,[class*=review i],[class*=testimonial i],[class*=opini i],script,style,noscript,template'
+    // Review markers match class or id, but never on html/body/main: a "preview-mode" body class
+    // must not silence the whole page.
+    const reviewMarks = ['review', 'testimonial', 'opini', 'referenc', 'recenz']
+      .flatMap((w) => [`[class*=${w} i]`, `[id*=${w} i]`]).map((sel) => `:not(html,body,main)${sel}`).join(',')
+    const quoted = `h1,h2,h3,blockquote,q,cite,${reviewMarks},script,style,noscript,template`
     const shown = new Map()
     const ownText = (el) => {
       const parts = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
@@ -248,7 +252,7 @@ export function collect(args) {
         if (!shown.has(parent)) shown.set(parent, visible(parent))
         if (shown.get(parent)) parts.push(n.textContent)
       }
-      return clean(parts.join(' ').replace(/„[^„”"]*[”"]|“[^“”]*”|"[^"]*"|«[^«»]*»/g, ' '))
+      return clean(parts.join(' ').replace(/„[^„“”"]*[“”"]|“[^“”]*”|"[^"]*"|«[^«»]*»|»[^»«]*«|‚[^‚‘’]*[‘’]/g, ' '))
     }
     const body = new Map()
     for (const el of all) {
