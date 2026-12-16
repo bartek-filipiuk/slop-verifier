@@ -14,7 +14,7 @@ Use a flat surface or a photo from the brand's world; a gradient only between tw
 
 ## How it is detected
 
-A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35); in source, hex stops in *-gradient() and Tailwind from-/to- utilities.
+A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35), with any computed colour syntax (rgb, oklch, oklab, lab, color(), color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in *-gradient() and Tailwind from-/to- utilities.
 
 ## Parameters
 

@@ -47,7 +47,46 @@ export function collect(args) {
   const radiusPx = (v, r) => String(v).trim().endsWith('%') ? parseFloat(v) / 100 * Math.min(r.width, r.height) : parseFloat(v) || 0
   const text = (el) => (el.innerText || '').replace(/\s+/g, ' ').trim()
   const directText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
-  const rgbList = (s) => [...String(s).matchAll(/rgba?\(([\d.]+),?\s*([\d.]+),?\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\)/g)].map((m) => ({ r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : +m[4] }))
+  const alpha = (v) => v === undefined ? 1 : v.endsWith('%') ? parseFloat(v) / 100 : +v
+  // Computed colours keep the author's colour space (Tailwind v4 and shadcn give oklch(), color-mix()
+  // gives oklab() or color(srgb ...)), so every colour function is converted to sRGB by painting it on
+  // a 1x1 canvas: the browser does the maths and the gamut clipping exactly as it does on screen.
+  let paint = null
+  try { paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true }) } catch { paint = null }
+  const colorCache = new Map()
+  const toRgb = (c) => {
+    const m = /^rgba?\(([\d.]+),?\s*([\d.]+),?\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\)$/.exec(c)
+    if (m) return { r: +m[1], g: +m[2], b: +m[3], a: alpha(m[4]) }
+    if (!paint) return null
+    if (!colorCache.has(c)) {
+      // Paint the opaque colour so low alpha does not cost channel precision; alpha comes from the value.
+      const a = /^(?!color-mix)([\s\S]*?)\s*\/\s*([\d.]+%?)\s*\)$/i.exec(c)
+      let out = null
+      try {
+        paint.fillStyle = '#010203'
+        paint.fillStyle = a ? `${a[1]})` : c
+        if (paint.fillStyle !== '#010203') {
+          paint.clearRect(0, 0, 1, 1); paint.fillRect(0, 0, 1, 1)
+          const d = paint.getImageData(0, 0, 1, 1).data
+          out = { r: d[0], g: d[1], b: d[2], a: a ? alpha(a[2]) : Math.round(d[3] / 2.55) / 100 }
+        }
+      } catch { out = null }
+      colorCache.set(c, out)
+    }
+    return colorCache.get(c)
+  }
+  /** Colour functions in a computed value, outermost only (a color-mix() is one colour). */
+  const colorTokens = (s) => {
+    const str = String(s), out = [], re = /\b(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color-mix|color)\(/gi
+    for (let m; (m = re.exec(str));) {
+      let i = m.index + m[0].length - 1
+      for (let depth = 0; i < str.length; i++) if (str[i] === '(') depth++; else if (str[i] === ')' && !--depth) break
+      out.push(str.slice(m.index, i + 1))
+      re.lastIndex = i + 1
+    }
+    return out
+  }
+  const rgbList = (s) => colorTokens(s).map(toRgb).filter(Boolean)
   const hsl = ({ r, g, b }) => {
     r /= 255; g /= 255; b /= 255
     const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min
@@ -56,7 +95,7 @@ export function collect(args) {
     const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
     return { h: (h * 60 + 360) % 360, s, l }
   }
-  const hexRgb = (hex) => { const h = hex.replace('#', ''); const f = h.length === 3 ? h.replace(/./g, '$&$&') : h; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)).join(',') }
+  const hexRgb = (hex) => { const h = hex.replace('#', ''); const f = h.length === 3 ? h.replace(/./g, '$&$&') : h; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)) }
   const saturated = (c) => { const x = hsl(c); return c.a > 0.2 && x.s > 0.5 && x.l > 0.2 && x.l < 0.85 }
   const main = document.querySelector('main')
 
@@ -66,7 +105,9 @@ export function collect(args) {
   const glows = [], cards = []
   const pg = P['purple-gradient'] || {}
   const violet = (c) => { const x = hsl(c); return c.a > 0.15 && x.s > (pg.minSaturation ?? 0.35) && x.l > 0.15 && x.l < 0.85 && x.h >= (pg.hueMin ?? 230) && x.h <= (pg.hueMax ?? 300) }
-  const palette = new Set(((P['default-palette'] || {}).colors || []).map(hexRgb))
+  const dp = P['default-palette'] || {}
+  const palette = (dp.colors || []).map(hexRgb)
+  const inPalette = (c) => palette.some(([r, g, b]) => Math.hypot(c.r - r, c.g - g, c.b - b) <= (dp.maxDistance ?? 0))
 
   for (const el of all) {
     if (!visible(el)) continue
@@ -114,7 +155,7 @@ export function collect(args) {
       for (const shadow of [s.boxShadow, s.textShadow]) {
         if (!shadow || shadow === 'none') continue
         for (const part of shadow.split(/,(?![^(]*\))/)) {
-          const c = rgbList(part)[0], blur = [...part.replace(/rgba?\([^)]*\)/, '').matchAll(/(-?[\d.]+)px/g)].map((m) => +m[1])[2] || 0
+          const c = rgbList(part)[0], blur = [...colorTokens(part).reduce((p, t) => p.replace(t, ''), part).matchAll(/(-?[\d.]+)px/g)].map((m) => +m[1])[2] || 0
           if (c && saturated(c) && blur >= (P['neon-glow'].minBlur ?? 16)) { glows.push(el); break }
         }
       }
@@ -123,7 +164,7 @@ export function collect(args) {
     if (on('default-palette') && el.matches('a, button, [role=button], h1, h2, h3')) {
       for (const [prop, value] of [['background', s.backgroundColor], ['color', s.color]]) {
         const c = rgbList(value)[0]
-        if (c && c.a > 0.5 && palette.has(`${c.r},${c.g},${c.b}`)) { add('default-palette', el, `${prop}: ${value}`); break }
+        if (c && c.a > 0.5 && inPalette(c)) { add('default-palette', el, `${prop}: ${value}${/^rgba?\(/.test(value) ? '' : ` = rgb(${c.r}, ${c.g}, ${c.b})`}`); break }
       }
     }
   }

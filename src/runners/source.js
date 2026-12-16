@@ -77,6 +77,36 @@ const hexToRgb = (hex) => {
   const h = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16))
 }
+
+/** oklab (L 0-1) → sRGB 0-255, clipped to the gamut (what Chromium paints for out-of-gamut Tailwind v4 colours). */
+function oklabToRgb(L, a, b) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+  return lin.map((x) => Math.round(255 * Math.min(1, Math.max(0, x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))))
+}
+
+/** Matches the colour literals the source rules understand: hex, rgb()/rgba(), oklch(), oklab(). */
+export const COLOR_LITERAL = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b|rgba?\(\s*\d[^()]*\)|okl(?:ch|ab)\(\s*[\d.][^()]*\)/gi
+
+/**
+ * Parses one colour literal to sRGB [r, g, b], or null.
+ * @param {string} value
+ * @returns {number[] | null}
+ */
+export function parseColor(value) {
+  const v = value.trim().toLowerCase()
+  if (v.startsWith('#')) return hexToRgb(v.slice(1))
+  const m = /^(rgba?|oklch|oklab)\(\s*([-\d.]+%?)[\s,]+([-\d.]+%?)[\s,]+([-\d.]+%?)/.exec(v)
+  if (!m) return null
+  const num = (x, pct) => (x.endsWith('%') ? (parseFloat(x) / 100) * pct : parseFloat(x))
+  if (m[1].startsWith('rgb')) return [m[2], m[3], m[4]].map((x) => Math.round(num(x, 255)))
+  const L = num(m[2], 1)
+  if (m[1] === 'oklab') return oklabToRgb(L, num(m[3], 0.4), num(m[4], 0.4))
+  const C = num(m[3], 0.4), h = (parseFloat(m[4]) * Math.PI) / 180
+  return oklabToRgb(L, C * Math.cos(h), C * Math.sin(h))
+}
 /** @returns {{ h: number, s: number, l: number }} */
 export function rgbToHsl([r, g, b]) {
   r /= 255; g /= 255; b /= 255
@@ -156,13 +186,21 @@ export function scanSource(files, { rules, fonts }) {
       const { hueMin = 230, hueMax = 300, minSaturation = 0.35, minStops = 2 } = purple
       const inRange = (rgb) => { const { h, s, l } = rgbToHsl(rgb); return s > minSaturation && l > 0.15 && l < 0.85 && h >= hueMin && h <= hueMax }
       for (const m of content.matchAll(/(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/gi)) {
-        const stops = [
-          ...[...m[0].matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map((h) => hexToRgb(h[1])),
-          ...[...m[0].matchAll(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/gi)].map((c) => [+c[1], +c[2], +c[3]]),
-        ]
+        const stops = [...m[0].matchAll(COLOR_LITERAL)].map((c) => parseColor(c[0])).filter((c) => c !== null)
         if (stops.filter(inRange).length >= minStops || /\b(indigo|violet|purple|fuchsia)-\d00\b/.test(m[0])) push('purple-gradient', m.index, m[0])
       }
       for (const m of content.matchAll(/\bfrom-(indigo|violet|purple)-\d00\b[^"'`]*?\b(?:via|to)-(indigo|violet|purple|blue|pink|fuchsia)-\d00\b/g)) push('purple-gradient', m.index, m[0])
+    }
+
+    if (enabled.has('default-palette')) {
+      const { colors = [], maxDistance = 0 } = enabled.get('default-palette').params
+      const palette = colors.map((c) => parseColor(c)).filter((c) => c !== null)
+      const near = (rgb) => palette.some((p) => Math.hypot(rgb[0] - p[0], rgb[1] - p[1], rgb[2] - p[2]) <= maxDistance)
+      for (const m of content.matchAll(/\b(?:bg|text|border)-(?:indigo|violet|purple)-(?:500|600)\b/gi)) push('default-palette', m.index, m[0])
+      for (const m of content.matchAll(/(?:background(?:-color)?|(?<![\w-])color|--[\w-]*(?:primary|brand|accent)[\w-]*)\s*:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3})\b|(?:rgba?|okl(?:ch|ab))\([^()]*\))/gi)) {
+        const rgb = parseColor(m[1])
+        if (rgb && near(rgb)) push('default-palette', m.index, m[0])
+      }
     }
 
     for (const rule of enabled.values()) {

@@ -102,9 +102,11 @@ Three kinds of detection:
 
 - **dom** (Playwright): computed styles, geometry and text. Fonts are read from
   `getComputedStyle().fontFamily` and `document.fonts`, not from class names, so renaming a class
-  changes nothing.
+  changes nothing. Colours in any CSS syntax (`oklch()` from Tailwind v4 and shadcn, `oklab()`,
+  `lab()`, `color()`, `color-mix()`) are converted to sRGB before the colour rules compare them.
 - **source** (no browser): font declarations, Google Fonts links, `next/font/google` and
-  `@fontsource` imports, gradient stops, Tailwind utilities, `backdrop-filter`, reveal hooks.
+  `@fontsource` imports, gradient stops and colour tokens (hex, `rgb()`, `oklch()`, `oklab()`),
+  Tailwind utilities, `backdrop-filter`, reveal hooks.
   Every hit has `file:line`. Fast enough for pre-commit.
 - **visual** (planned): rules on screenshots. The runner interface exists so the report schema will
   not change.

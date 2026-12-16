@@ -92,7 +92,7 @@
       "confidence": "high",
       "why": "Buttons and headings painted with the exact Tailwind defaults (indigo-500/600, violet-500/600, purple-500/600) are the model's idea of a \"modern button\", not a brand decision.",
       "fix": "Take the primary colour from the client (logo, signage, material).",
-      "detect": "Computed background or text colour of links, buttons and h1-h3 equals one of the listed hex values; in source, bg-/text-/border- utilities with those shades or the hex in a colour declaration.",
+      "detect": "Computed background or text colour of links, buttons and h1-h3, converted to sRGB, is within `maxDistance` (RGB units) of one of the listed values: Tailwind v3 hex and the sRGB of the Tailwind v4 oklch() defaults for the same shades. In source, bg-/text-/border- utilities with those shades, or a hex, rgb(), oklch() or oklab() value in a colour declaration or a --*primary/brand/accent* token.",
       "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/default-palette.md",
       "status": "open",
       "evidence": [
@@ -179,7 +179,7 @@
       "confidence": "medium",
       "why": "\"Purple gradient on white\" is the most recognised default of generated pages; it comes from the training data, not from the brand.",
       "fix": "Use a flat surface or a photo from the brand's world; a gradient only between two documented brand tones.",
-      "detect": "A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35); in source, hex stops in *-gradient() and Tailwind from-/to- utilities.",
+      "detect": "A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35), with any computed colour syntax (rgb, oklch, oklab, lab, color(), color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in *-gradient() and Tailwind from-/to- utilities.",
       "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/purple-gradient.md",
       "status": "open",
       "evidence": [

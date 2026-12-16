@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Colour fixture: Tailwind v4 oklch</title><style>
+/* Same page as colors-hex.html, written the Tailwind v4 / shadcn way: oklch() defaults, color-mix(). */
+body { margin: 0; font-family: Georgia, serif; background: oklch(98.7% 0.022 95.277); }
+.hero { position: relative; padding: 80px; background-image: linear-gradient(to right in oklab, oklch(58.5% 0.233 277.117) 0%, oklch(55.8% 0.288 302.321) 100%); }
+.btn { display: inline-block; padding: 12px 20px; background-color: oklch(58.5% 0.233 277.117); color: #fff; }
+.h { color: oklch(51.1% 0.262 276.966); }
+.glass { width: 400px; padding: 20px; backdrop-filter: blur(12px); background-color: color-mix(in oklab, white 10%, transparent); }
+.glow { box-shadow: 0 0 30px oklch(60.6% 0.25 292.717); }
+.quiet { color: oklch(21.6% 0.006 56.043); background: oklch(92.3% 0.003 48.717); }
+</style></head><body>
+<main><section class="hero"><h1 class="h">Garden furniture from Lublin oak</h1><a class="btn" href="/x">Book a fitting</a>
+<div class="glass"><p>Glass panel text</p></div></section>
+<section><div class="glow">a</div><div class="glow">b</div><div class="glow">c</div><a class="quiet" href="/y">Price list</a></section></main></body></html>
