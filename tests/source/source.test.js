@@ -102,3 +102,10 @@ test('source palette guard: shadcn neutral tokens, warm oklch gradients and othe
   ].join('\n')
   assert.deepEqual(scanSource([{ file: 'theme.css', content: css }], ctx).filter((h) => ['default-palette', 'purple-gradient'].includes(h.rule)), [])
 })
+
+test('Polish cliché stems: inflected forms match, negations and literal tailoring do not', () => {
+  const patterns = opts.rules.find((r) => r.id === 'cliche-copy').params.patterns.map((p) => new RegExp(p, 'iu'))
+  const hit = (t) => patterns.some((re) => re.test(t))
+  for (const t of ['Najwyższa jakość', 'meble najwyższej jakości', 'Indywidualnego podejścia', 'Kompleksową obsługę', 'rozwiązania szyte na miarę', 'Szeroki wachlarz usług', 'spełnimy nawet najbardziej wygórowane oczekiwania', 'bezkonkurencyjne ceny']) assert.ok(hit(t), t)
+  for (const t of ['nieprofesjonalną obsługę', 'niespełnione oczekiwania', 'zeszyt na miarę', 'Garnitur szyty na miarę w 3 tygodnie', 'Zasłony szyte na miarę', 'z niezaufanym partnerem']) assert.ok(!hit(t), t)
+})

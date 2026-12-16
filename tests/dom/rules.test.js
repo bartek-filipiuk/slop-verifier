@@ -85,14 +85,30 @@ test('cliche-pl.html: inflected Polish clichés in headings, title and meta; bod
   for (const re of [/"Najwyższa jakość" in "Najwyższa jakość"/, /"Indywidualnego podejścia"/, /"Kompleksowa obsługa"/, /in title .*"Kompleksowe Rozwiązania"|"Kompleksowe Rozwiązania" in title/, /"najwyższej jakości" in meta description/]) {
     assert.ok(ev.some((a) => re.test(a)), `${re} not in ${ev.join(' | ')}`)
   }
-  assert.ok(ev.some((a) => /"szeroką gamę".*different stock phrases/.test(a)), ev.join(' | '))
+  // Only 2 phrases in body text, but 3 more in headings/title/meta: the page total decides.
+  assert.ok(ev.some((a) => /"szeroką gamę".*\(5 different stock phrases/.test(a)), ev.join(' | '))
   assert.ok(ev.some((a) => /"pełną satysfakcję"/.test(a)), ev.join(' | '))
   assert.ok(!ev.some((a) => /Zaufany partner|konkurencyjne/i.test(a)), 'blockquote is not scanned')
 })
 
-test('cliche-pl-guard.html: one stock phrase in body text, quotes and English copy stay silent', { skip, timeout: 120000 }, async () => {
-  const { report } = await scan('cliche-pl-guard.html')
-  assert.deepEqual(report.findings.filter((f) => f.rule === 'cliche-copy'), [])
+for (const [file, what] of [
+  ['cliche-pl-guard.html', 'one stock phrase in body text, quotes and English copy'],
+  ['cliche-pl-quotes.html', 'q inside p, blockquote inside a div, text in quotation marks, a tailor\'s "szyty na miarę"'],
+  ['cliche-pl-reviews.html', 'review, testimonial and opinion blocks and cite'],
+]) {
+  test(`${file}: ${what} stay silent`, { skip, timeout: 120000 }, async () => {
+    const { report } = await scan(file)
+    assert.deepEqual(report.findings.filter((f) => f.rule === 'cliche-copy').flatMap((f) => f.evidence.map((e) => e.actual)), [])
+  })
+}
+
+test('one noisy rule cannot use up the hit budget of the others', { skip, timeout: 120000 }, async () => {
+  const rows = Array.from({ length: 140 }, (_, i) => `<tr><td>Funkcja ${i}</td><td>✅</td><td>❌</td><td>✅</td></tr>`).join('')
+  const html = `<!doctype html><html lang="pl"><body style="font-family: Georgia, serif"><main><h1>Pakiety</h1><table>${rows}</table><h2>Najwyższa jakość</h2><a href="/x">Dowiedz się więcej</a></main></body></html>`
+  const { report } = await verify({ target: '-', html, cwd: ROOT, configPath: false, viewports: ['desktop'] })
+  const rules = report.findings.map((f) => f.rule)
+  for (const id of ['emoji-icon', 'cliche-copy', 'generic-cta']) assert.ok(rules.includes(id), `${id} missing: ${rules.join(', ')}`)
+  assert.equal(report.findings.find((f) => f.rule === 'emoji-icon').evidenceTotal, 40)
 })
 
 test('emoji.html: emoji in a div logo, a pill and at the end of a heading; emoji and icon-font cards are icon cards', { skip, timeout: 120000 }, async () => {

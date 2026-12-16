@@ -35,12 +35,17 @@ export function collect(args) {
   }
   const exceptions = (args.exceptions || []).filter((e) => { try { document.querySelector(e.selector); return true } catch { return false } })
   const exceptionFor = (el, rule) => { const e = exceptions.find((x) => x.rule === rule && el && el.closest(x.selector)); return e ? e.index : null }
+  // Per-rule cap (the report keeps 40 evidence items per finding anyway), so one noisy rule, such as
+  // emoji in a 400-cell comparison table, cannot use up the shared budget and hide the other rules.
+  const perRule = new Map()
   const add = (rule, el, actual) => {
     if (skipped(el)) return
     const ex = exceptionFor(el, rule)
     if (ex !== null) { ignored.push({ rule, selector: el ? sel(el) : 'html', exception: ex, actual: String(actual).slice(0, 240) }); return }
     const holder = ignoreAttr(el, rule)
     if (holder) { ignored.push({ rule, selector: el ? sel(el) : 'html', holder, actual: String(actual).slice(0, 240) }); return }
+    if ((perRule.get(rule) || 0) >= 40) return
+    perRule.set(rule, (perRule.get(rule) || 0) + 1)
     if (hits.length < args.max) hits.push({ rule, selector: el ? sel(el) : 'html', box: el ? box(el) : undefined, actual: String(actual).slice(0, 240) })
   }
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }) !== false) }
@@ -215,25 +220,43 @@ export function collect(args) {
     // Matches sorted left to right; the reported phrase runs to the end of its last word (stems are partial).
     const find = (t) => phrases.map((re, i) => ({ i, m: re.exec(t) })).filter((x) => x.m)
       .map(({ i, m }) => ({ i, at: m.index, phrase: m[0] + /^\p{L}*/u.exec(t.slice(m.index + m[0].length))[0] })).sort((a, b) => a.at - b.at)
-    const targets = [...document.querySelectorAll('h1,h2,h3')].filter(visible).map((el) => ({ el, t: text(el), where: '' }))
-    if (h1) { const lead = h1.parentElement && h1.parentElement.querySelector('p'); if (lead) targets.push({ el: lead, t: text(lead), where: '' }) }
-    const title = document.querySelector('title'), meta = document.querySelector('meta[name=description]')
-    if (title) targets.push({ el: title, t: document.title, where: 'title ' })
-    if (meta) targets.push({ el: meta, t: meta.getAttribute('content') || '', where: 'meta description ' })
+    const clean = (t) => String(t).replace(/\u00AD/g, '').replace(/\s+/g, ' ').trim()
+    // Long texts (title, meta, paragraphs) are quoted as a window around the match.
+    const excerpt = (t, at) => JSON.stringify(t.length <= 90 ? t : `${at > 30 ? '…' : ''}${t.slice(Math.max(0, at - 30), at + 60)}${at + 60 < t.length ? '…' : ''}`)
+    const targets = [...document.querySelectorAll('h1,h2,h3')].filter(visible).map((el) => ({ el, t: clean(text(el)), where: '' }))
+    if (h1) { const lead = h1.parentElement && h1.parentElement.querySelector('p'); if (lead) targets.push({ el: lead, t: clean(text(lead)), where: '' }) }
+    const title = document.querySelector('title'), meta = document.querySelector('meta[name=description i]')
+    if (title) targets.push({ el: title, t: clean(document.title), where: 'title ' })
+    if (meta) targets.push({ el: meta, t: clean(meta.getAttribute('content') || ''), where: 'meta description ' })
     const used = new Set()
     for (const { el, t, where } of targets) {
       const found = find(t)
       for (const f of found) used.add(f.i)
-      if (found.length) add('cliche-copy', el, `"${found[0].phrase}" in ${where}${JSON.stringify(t.slice(0, 90))}`)
+      if (found.length) add('cliche-copy', el, `"${found[0].phrase}" in ${where}${excerpt(t, found[0].at)}`)
     }
     // Body text: each phrase once, at its first element; phrases already reported above are not repeated.
+    // Other people's words do not count: headings (handled above), quotes, citations, review and
+    // testimonial blocks, and anything between quotation marks.
+    const quoted = 'h1,h2,h3,blockquote,q,cite,[class*=review i],[class*=testimonial i],[class*=opini i],script,style,noscript,template'
+    const shown = new Map()
+    const ownText = (el) => {
+      const parts = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const parent = n.parentElement
+        if (!parent || parent.closest(quoted)) continue
+        if (!shown.has(parent)) shown.set(parent, visible(parent))
+        if (shown.get(parent)) parts.push(n.textContent)
+      }
+      return clean(parts.join(' ').replace(/„[^„”"]*[”"]|“[^“”]*”|"[^"]*"|«[^«»]*»/g, ' '))
+    }
     const body = new Map()
     for (const el of all) {
-      if (!directText(el) || el.closest('h1,h2,h3,blockquote,q') || targets.some((x) => x.el === el) || !visible(el)) continue
-      for (const f of find(text(el))) if (!used.has(f.i) && !body.has(f.i)) body.set(f.i, { el, phrase: f.phrase })
+      if (!directText(el) || el.closest(quoted) || targets.some((x) => x.el === el) || !visible(el)) continue
+      const t = ownText(el)
+      for (const f of find(t)) if (!used.has(f.i) && !body.has(f.i)) body.set(f.i, { el, phrase: f.phrase, t, at: f.at })
     }
     const distinct = used.size + body.size
-    if (distinct >= (c.minBodyPhrases ?? 3)) for (const { el, phrase } of body.values()) add('cliche-copy', el, `"${phrase}" in ${JSON.stringify(text(el).slice(0, 90))} (${distinct} different stock phrases on the page)`)
+    if (distinct >= (c.minBodyPhrases ?? 3)) for (const { el, phrase, t, at } of body.values()) add('cliche-copy', el, `"${phrase}" in ${excerpt(t, at)} (${distinct} different stock phrases on the page)`)
   }
 
   if (on('eyebrow-pill') && h1) {
