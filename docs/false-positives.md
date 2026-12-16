@@ -18,6 +18,8 @@ Decisions: **threshold** (rule changed), **exception** (legitimate; use `excepti
 | 2026-09 | `accent-word` | Editorial brands that use italic emphasis as identity | exception with the brandbook reference |
 | 2026-12 | `cliche-copy` | "Kompleksowa obsługa samochodów osobowych" as the only stock phrase in a caption (benchmark: astra, fable) | threshold: outside h1-h3, the hero lead, title and meta description, phrases count only when the page uses 3+ different list entries; blockquote and q are skipped |
 | 2026-12 | `emoji-icon` | Arrows and stars (↗ →, ★) in links and ratings matched by a wider `Extended_Pictographic` prototype (4 benchmark mockups) | won't widen: the rule stays on `Emoji_Presentation` (or a pictograph with VS16); regression fixture `tests/fixtures/dom/emoji-guard.html` |
+| 2026-12 | `cliche-copy` | Customer quotes and reviews ("Profesjonalna obsługa i konkurencyjne ceny" in a review card, a `<q>` inside a `<p>`), negations ("nieprofesjonalną obsługę") and a tailor's "Garnitur szyty na miarę" | threshold: body text skips quotes, cite, quotation marks and review/testimonial/opinion blocks; stems start at a word boundary; "szyte na miarę" needs an abstract noun before it |
+| 2026-12 | `emoji-icon`, `icon-card-grid` | "©️ 2026" in a footer; three review cards each opening with ⭐ | threshold: ©️ ®️ ™️ are not emoji icons; a star on every card is a rating, not an icon grid |
 
 ## Reporting a false positive
 
