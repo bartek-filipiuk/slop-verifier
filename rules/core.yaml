@@ -181,7 +181,7 @@ rules:
     detect: >-
       Any element with short text (a div logo, a pill, a card icon, a list item) whose own text starts
       with an emoji-presentation character, or a heading, button or link whose own text ends with one.
-      Arrows and stars without emoji presentation (↗, →, ★) do not count.
+      Arrows and stars without emoji presentation (↗, →, ★) and the marks ©️ ®️ ™️ do not count.
     sources: [FTN, KRB, SD]
     params: { maxTextLength: 140 }
     implementation: { dom: "collect#emoji-icon" }
@@ -282,7 +282,8 @@ rules:
     detect: >-
       At least 3 same-class siblings of equal width (within 8px), each opening with a small icon (max
       72px: an svg, an image in an icon wrapper, an icon-font glyph such as Font Awesome, Bootstrap
-      Icons or Material Icons/Symbols, or a single emoji), followed by a heading and a paragraph.
+      Icons or Material Icons/Symbols, or a single emoji), followed by a heading and a paragraph. Cards
+      whose only icon is a rating star on every card (review cards) do not count.
     sources: [IMP, PRG, SD]
     params: { minCards: 3, maxIconSize: 72, widthTolerance: 8 }
     implementation: { dom: "collect#icon-card-grid" }

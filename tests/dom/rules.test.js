@@ -131,7 +131,9 @@ test('emoji.html: emoji in a div logo, a pill and at the end of a heading; emoji
   assert.ok(grids.some((s) => s.includes('#font-cards')), grids.join(' | '))
 })
 
-test('emoji-guard.html: arrows, black stars, inline emoji and icon-less cards do not fire', { skip, timeout: 120000 }, async () => {
+test('emoji-guard.html: arrows, black stars, inline or trailing emoji in text, ©️ ™️ and rating-star cards do not fire', { skip, timeout: 120000 }, async () => {
   const { report } = await scan('emoji-guard.html')
-  assert.deepEqual(report.findings.filter((f) => ['emoji-icon', 'icon-card-grid'].includes(f.rule)).map((f) => f.evidence[0].actual), [])
+  assert.deepEqual(domOnly(report, 'icon-card-grid'), [])
+  const emoji = domOnly(report, 'emoji-icon').map((e) => e.actual)
+  assert.deepEqual(emoji.filter((a) => !a.includes('"⭐"')), [], 'only the rating-star spans themselves count as emoji icons')
 })
