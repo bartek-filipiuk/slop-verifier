@@ -74,12 +74,16 @@ test('ignore.paths globs and path exceptions', async () => {
 })
 
 test('oklch()/oklab() colours convert to the same sRGB Chromium paints (Tailwind v4 defaults)', () => {
-  assert.deepEqual(parseColor('oklch(58.5% 0.233 277.117)'), [97, 95, 255])
-  assert.deepEqual(parseColor('oklch(0.558 0.288 302.321)'), [152, 16, 250])
-  assert.deepEqual(parseColor('oklch(98.7% 0.022 95.277)'), [255, 251, 235])
-  assert.deepEqual(parseColor('#4f46e5'), [79, 70, 229])
-  assert.deepEqual(parseColor('rgb(50% 0% 100%)'), [128, 0, 255])
+  assert.deepEqual(parseColor('oklch(58.5% 0.233 277.117)'), [97, 95, 255, 1])
+  assert.deepEqual(parseColor('oklch(0.558 0.288 302.321)'), [152, 16, 250, 1])
+  assert.deepEqual(parseColor('oklch(98.7% 0.022 95.277)'), [255, 251, 235, 1])
+  assert.deepEqual(parseColor('#4f46e5'), [79, 70, 229, 1])
+  assert.deepEqual(parseColor('rgb(50% 0% 100%)'), [128, 0, 255, 1])
   assert.equal(parseColor('var(--x)'), null)
+  // Hue units and alpha.
+  for (const hue of ['277.117', '277.117deg', '0.7698turn', '4.8366rad', '307.908grad']) assert.deepEqual(parseColor(`oklch(58.5% 0.233 ${hue})`), [97, 95, 255, 1], hue)
+  assert.deepEqual(parseColor('oklch(0.585 0.233 277.117 / 8%)'), [97, 95, 255, 0.08])
+  assert.deepEqual(parseColor('rgba(99, 102, 241, 0.08)'), [99, 102, 241, 0.08])
 })
 
 test('Tailwind v4 / shadcn source: oklch gradient stops and an oklch --primary are caught like hex', () => {
@@ -101,6 +105,21 @@ test('source palette guard: shadcn neutral tokens, warm oklch gradients and othe
     '.link { color: oklch(0.457 0.24 277.023); background-color: #6366f2ff; }',
   ].join('\n')
   assert.deepEqual(scanSource([{ file: 'theme.css', content: css }], ctx).filter((h) => ['default-palette', 'purple-gradient'].includes(h.rule)), [])
+})
+
+test('source colour thresholds: alpha like the DOM side, maxDistance for near colours', () => {
+  const rules = (css) => scanSource([{ file: 'a.css', content: css }], ctx).filter((h) => ['default-palette', 'purple-gradient'].includes(h.rule)).map((h) => `${h.rule}:${h.line}`)
+  assert.deepEqual(rules([
+    '.tint { background: rgba(99, 102, 241, 0.08); }',
+    '.tint2 { background-color: oklch(0.585 0.233 277.117 / 8%); }',
+    '.wash { background: linear-gradient(90deg, oklch(58.5% 0.233 277.117 / 0.05), oklch(55.8% 0.288 302.321 / 0.05)); }',
+  ].join('\n')), [])
+  assert.deepEqual(rules([
+    '.solid { background: rgba(99, 102, 241, 0.9); }',
+    '.grad { background: linear-gradient(90deg, oklch(58.5% 0.233 277.117 / 0.6), oklch(55.8% 0.288 302.321 / 0.6)); }',
+    '.near { --brand: #6467f0; }',
+    '.far { --brand: #6669f4; }',
+  ].join('\n')).sort(), ['default-palette:1', 'default-palette:3', 'purple-gradient:2'])
 })
 
 test('Polish cliché stems: inflected forms match, negations and literal tailoring do not', () => {

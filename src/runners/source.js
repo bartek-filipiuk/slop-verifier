@@ -91,21 +91,24 @@ function oklabToRgb(L, a, b) {
 export const COLOR_LITERAL = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b|rgba?\(\s*\d[^()]*\)|okl(?:ch|ab)\(\s*[\d.][^()]*\)/gi
 
 /**
- * Parses one colour literal to sRGB [r, g, b], or null.
+ * Parses one colour literal to sRGB plus alpha [r, g, b, a], or null.
  * @param {string} value
  * @returns {number[] | null}
  */
 export function parseColor(value) {
   const v = value.trim().toLowerCase()
-  if (v.startsWith('#')) return hexToRgb(v.slice(1))
-  const m = /^(rgba?|oklch|oklab)\(\s*([-\d.]+%?)[\s,]+([-\d.]+%?)[\s,]+([-\d.]+%?)/.exec(v)
+  if (v.startsWith('#')) return [...hexToRgb(v.slice(1)), 1]
+  const m = /^(rgba?|oklch|oklab)\(\s*([-\d.]+%?)[\s,]+([-\d.]+%?)[\s,]+([-\d.]+)(%|deg|grad|rad|turn)?(?:\s*[,/]\s*([\d.]+%?))?\s*\)/.exec(v)
   if (!m) return null
   const num = (x, pct) => (x.endsWith('%') ? (parseFloat(x) / 100) * pct : parseFloat(x))
-  if (m[1].startsWith('rgb')) return [m[2], m[3], m[4]].map((x) => Math.round(num(x, 255)))
+  const a = m[6] === undefined ? 1 : num(m[6], 1)
+  const third = m[4] + (m[5] === '%' ? '%' : '')
+  if (m[1].startsWith('rgb')) return [...[m[2], m[3], third].map((x) => Math.round(num(x, 255))), a]
   const L = num(m[2], 1)
-  if (m[1] === 'oklab') return oklabToRgb(L, num(m[3], 0.4), num(m[4], 0.4))
-  const C = num(m[3], 0.4), h = (parseFloat(m[4]) * Math.PI) / 180
-  return oklabToRgb(L, C * Math.cos(h), C * Math.sin(h))
+  if (m[1] === 'oklab') return [...oklabToRgb(L, num(m[3], 0.4), num(third, 0.4)), a]
+  const deg = parseFloat(m[4]) * ({ turn: 360, rad: 180 / Math.PI, grad: 0.9 }[m[5]] ?? 1)
+  const C = num(m[3], 0.4), h = (deg * Math.PI) / 180
+  return [...oklabToRgb(L, C * Math.cos(h), C * Math.sin(h)), a]
 }
 /** @returns {{ h: number, s: number, l: number }} */
 export function rgbToHsl([r, g, b]) {
@@ -184,7 +187,8 @@ export function scanSource(files, { rules, fonts }) {
 
     if (enabled.has('purple-gradient')) {
       const { hueMin = 230, hueMax = 300, minSaturation = 0.35, minStops = 2 } = purple
-      const inRange = (rgb) => { const { h, s, l } = rgbToHsl(rgb); return s > minSaturation && l > 0.15 && l < 0.85 && h >= hueMin && h <= hueMax }
+      // Same alpha threshold as the DOM side: a barely visible tint is not a purple gradient.
+      const inRange = (rgb) => { const { h, s, l } = rgbToHsl(rgb); return rgb[3] > 0.15 && s > minSaturation && l > 0.15 && l < 0.85 && h >= hueMin && h <= hueMax }
       for (const m of content.matchAll(/(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/gi)) {
         const stops = [...m[0].matchAll(COLOR_LITERAL)].map((c) => parseColor(c[0])).filter((c) => c !== null)
         if (stops.filter(inRange).length >= minStops || /\b(indigo|violet|purple|fuchsia)-\d00\b/.test(m[0])) push('purple-gradient', m.index, m[0])
@@ -199,7 +203,7 @@ export function scanSource(files, { rules, fonts }) {
       for (const m of content.matchAll(/\b(?:bg|text|border)-(?:indigo|violet|purple)-(?:500|600)\b/gi)) push('default-palette', m.index, m[0])
       for (const m of content.matchAll(/(?:background(?:-color)?|(?<![\w-])color|--[\w-]*(?:primary|brand|accent)[\w-]*)\s*:\s*(#(?:[0-9a-f]{6}|[0-9a-f]{3})\b|(?:rgba?|okl(?:ch|ab))\([^()]*\))/gi)) {
         const rgb = parseColor(m[1])
-        if (rgb && near(rgb)) push('default-palette', m.index, m[0])
+        if (rgb && rgb[3] > 0.5 && near(rgb)) push('default-palette', m.index, m[0])
       }
     }
 

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Colour edge fixture</title><style>
+body { margin: 0; font-family: Georgia, serif; }
+a { display: inline-block; padding: 8px; color: #1c1917; }
+</style></head><body><main><h1>Edges</h1>
+<!-- distance ~1.7 from #6366f1 (matches with maxDistance 3), ~5.2 (does not) -->
+<a id="near" href="/a" style="background-color: #6467f0">near</a>
+<a id="far" href="/b" style="background-color: #6669f4">far</a>
+<!-- alpha is read from the value; 8-bit canvas alpha would round 0.501 down to 0.50 -->
+<a id="alpha-in" href="/c" style="background-color: oklch(58.5% 0.233 277.117 / 0.501)">alpha 0.501</a>
+<a id="alpha-out" href="/d" style="background-color: oklch(58.5% 0.233 277.117 / 0.499)">alpha 0.499</a>
+</main></body></html>
