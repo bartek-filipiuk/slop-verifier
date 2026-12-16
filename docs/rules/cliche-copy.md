@@ -14,21 +14,21 @@ Say what the business does, for whom and where, with one concrete fact.
 
 ## How it is detected
 
-A phrase from the explicit list (English and Polish) appears in h1-h3, the hero lead paragraph, the page title or the meta description. Polish entries are stems, so inflected forms match ("Najwyższa jakość", "najwyższej jakości"). In the rest of the visible text (quotes in blockquote and q excluded) phrases are reported only when the page uses at least `minBodyPhrases` different list entries; the English list is one entry.
+A phrase from the explicit list (English and Polish) appears in h1-h3, the hero lead paragraph, the page title or the meta description. Polish entries are stems that start at a word boundary, so inflected forms match ("Najwyższa jakość", "najwyższej jakości") and negations do not ("nieprofesjonalną obsługę"); "szyte na miarę" counts only after an abstract noun ("rozwiązania szyte na miarę"), not for clothes or curtains. In the rest of the visible text phrases are reported only when the page uses at least `minBodyPhrases` different list entries (the English list is one entry); quotes (blockquote, q, cite, text in quotation marks) and review or testimonial blocks do not count.
 
 ## Parameters
 
 Override in `slop.config.*` with `rules: { cliche-copy: { params: { … } } }`.
 
 ```yaml
-patterns: ["\\b(welcome to|transform your|unlock (your|the)|elevate your|seamless(ly)?|revolutioni[sz]e|supercharge|empower(ing)? your|next[- ]level|game[- ]chang|cutting[- ]edge|state[- ]of[- ]the[- ]art|take your .{1,30} to the next level|your journey|in today'?s fast[- ]paced)","witamy na (naszej )?stronie|witaj(cie)? w\\b","najwyższ\\p{L}* jakoś","kompleksow\\p{L}* (usług|obsług|rozwiąz|ofert)","na wyższy poziom|przenieś .{1,30} na wyższy","profesjonalizm i (pasj|doświadcz)|pasj\\p{L}* i profesjonalizm|z pasją i","jesteśmy (liderem|najlepsi)","zaufan\\p{L}* partner","szyt\\p{L}* na miarę","innowacyjn\\p{L}* rozwiąz","odkryj (moc|świat|magię)","indywidualn\\p{L}* podejś","szerok\\p{L}* (gam|wachlarz)","wychodz\\p{L}* naprzeciw","pełn\\p{L}* satysfakcj","zesp\\p{L}* doświadczonych","wieloletni\\p{L}* doświadcz","konkurencyjn\\p{L}* cen","dbałoś\\p{L}* o (każdy )?szczegół|dbając\\p{L}* o (każdy )?szczegół","spełni\\p{L}*( \\p{L}+){0,3} oczekiwa","każdy klient jest dla nas","profesjonaln\\p{L}* (obsług|podejś)"]
+patterns: ["\\b(welcome to|transform your|unlock (your|the)|elevate your|seamless(ly)?|revolutioni[sz]e|supercharge|empower(ing)? your|next[- ]level|game[- ]chang|cutting[- ]edge|state[- ]of[- ]the[- ]art|take your .{1,30} to the next level|your journey|in today'?s fast[- ]paced)","(?<!\\p{L})(?:witamy na (naszej )?stronie|witaj(cie)? w\\b)","(?<!\\p{L})(?:najwyższ\\p{L}* jakoś)","(?<!\\p{L})(?:kompleksow\\p{L}* (usług|obsług|rozwiąz|ofert))","(?<!\\p{L})(?:na wyższy poziom|przenieś .{1,30} na wyższy)","(?<!\\p{L})(?:profesjonalizm i (pasj|doświadcz)|pasj\\p{L}* i profesjonalizm|z pasją i)","(?<!\\p{L})(?:jesteśmy (liderem|najlepsi))","(?<!\\p{L})(?:zaufan\\p{L}* partner)","(?<!\\p{L})(?:(rozwiązani|ofert|usług|stron|system|aplikacj|strategi|podejści|projekt)\\p{L}* szyt\\p{L}* na miarę)","(?<!\\p{L})(?:innowacyjn\\p{L}* rozwiąz)","(?<!\\p{L})(?:odkryj (moc|świat|magię))","(?<!\\p{L})(?:indywidualn\\p{L}* podejś)","(?<!\\p{L})(?:szerok\\p{L}* (gam|wachlarz))","(?<!\\p{L})(?:wychodz\\p{L}* naprzeciw)","(?<!\\p{L})(?:pełn\\p{L}* satysfakcj)","(?<!\\p{L})(?:zesp\\p{L}* doświadczonych)","(?<!\\p{L})(?:wieloletni\\p{L}* doświadcz)","(?<!\\p{L})(?:(bez)?konkurencyjn\\p{L}* cen)","(?<!\\p{L})(?:dbałoś\\p{L}* o (każdy )?szczegół|dbając\\p{L}* o (każdy )?szczegół)","(?<!\\p{L})(?:spełni\\p{L}*( \\p{L}+){0,3} oczekiwa)","(?<!\\p{L})(?:każdy klient jest dla nas)","(?<!\\p{L})(?:profesjonaln\\p{L}* (obsług|podejś))"]
 minBodyPhrases: 3
 extraPhrases: []
 ```
 
 ## Known false positives
 
-- Quoted customer language or a deliberate ironic headline.
+- Quoted customer language or a deliberate ironic headline (body-text quotes and review blocks are already skipped).
 - One stock phrase in body text ("kompleksowa obsługa" in a footer) is not reported; only a page that leans on several is.
 
 If this finding is a deliberate decision, record it instead of hiding it:
