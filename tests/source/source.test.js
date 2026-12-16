@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolveOptions } from '../../src/config.js'
 import { buildFindings } from '../../src/findings.js'
 import { createMatcher, loadBanlist } from '../../src/fonts.js'
-import { chromeContext, googleFontFamilies, globToRegExp, runSource, scanSource } from '../../src/runners/source.js'
+import { chromeContext, googleFontFamilies, globToRegExp, parseColor, runSource, scanSource } from '../../src/runners/source.js'
 import { fixture } from '../helpers.js'
 
 const opts = resolveOptions()
@@ -71,4 +71,34 @@ test('ignore.paths globs and path exceptions', async () => {
   assert.equal(f.status, 'accepted')
   assert.ok(f.evidence.every((e) => e.exception === 'Brand faces licensed by the client (brandbook 2.1)'))
   assert.equal(exceptions[0].matched, f.evidenceTotal)
+})
+
+test('oklch()/oklab() colours convert to the same sRGB Chromium paints (Tailwind v4 defaults)', () => {
+  assert.deepEqual(parseColor('oklch(58.5% 0.233 277.117)'), [97, 95, 255])
+  assert.deepEqual(parseColor('oklch(0.558 0.288 302.321)'), [152, 16, 250])
+  assert.deepEqual(parseColor('oklch(98.7% 0.022 95.277)'), [255, 251, 235])
+  assert.deepEqual(parseColor('#4f46e5'), [79, 70, 229])
+  assert.deepEqual(parseColor('rgb(50% 0% 100%)'), [128, 0, 255])
+  assert.equal(parseColor('var(--x)'), null)
+})
+
+test('Tailwind v4 / shadcn source: oklch gradient stops and an oklch --primary are caught like hex', () => {
+  const v4 = [
+    ':root { --primary: oklch(0.585 0.233 277.117); --radius: 0.625rem; }',
+    '.hero { background-image: linear-gradient(to right in oklab, oklch(58.5% 0.233 277.117) 0%, oklch(55.8% 0.288 302.321) 100%); }',
+    '.btn { background-color: oklch(0.511 0.262 276.966); }',
+  ].join('\n')
+  const hits = scanSource([{ file: 'globals.css', content: v4 }], ctx)
+  assert.deepEqual(hits.map((h) => `${h.rule}:${h.line}`).sort(), ['default-palette:1', 'default-palette:3', 'purple-gradient:2'])
+  const v3 = '.hero { background: linear-gradient(90deg, #6366f1, #9333ea) }\n.btn { background-color: #4f46e5 }'
+  assert.deepEqual(scanSource([{ file: 'a.css', content: v3 }], ctx).map((h) => `${h.rule}:${h.line}`).sort(), ['default-palette:2', 'purple-gradient:1'])
+})
+
+test('source palette guard: shadcn neutral tokens, warm oklch gradients and other shades do not fire', () => {
+  const css = [
+    ':root { --primary: oklch(0.205 0 0); --accent: oklch(0.97 0 0); --brand: oklch(0.646 0.222 41.116); }',
+    '.hero { background: linear-gradient(oklch(0.646 0.222 41.116), oklch(0.769 0.188 70.08)); }',
+    '.link { color: oklch(0.457 0.24 277.023); background-color: #6366f2ff; }',
+  ].join('\n')
+  assert.deepEqual(scanSource([{ file: 'theme.css', content: css }], ctx).filter((h) => ['default-palette', 'purple-gradient'].includes(h.rule)), [])
 })

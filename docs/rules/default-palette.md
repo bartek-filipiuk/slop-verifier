@@ -14,14 +14,15 @@ Take the primary colour from the client (logo, signage, material).
 
 ## How it is detected
 
-Computed background or text colour of links, buttons and h1-h3 equals one of the listed hex values; in source, bg-/text-/border- utilities with those shades or the hex in a colour declaration.
+Computed background or text colour of links, buttons and h1-h3, converted to sRGB, is within `maxDistance` (RGB units) of one of the listed values: Tailwind v3 hex and the sRGB of the Tailwind v4 oklch() defaults for the same shades. In source, bg-/text-/border- utilities with those shades, or a hex, rgb(), oklch() or oklab() value in a colour declaration or a --*primary/brand/accent* token.
 
 ## Parameters
 
 Override in `slop.config.*` with `rules: { default-palette: { params: { … } } }`.
 
 ```yaml
-colors: ["#6366f1","#4f46e5","#8b5cf6","#7c3aed","#9333ea","#a855f7"]
+colors: ["#6366f1","#4f46e5","#8b5cf6","#7c3aed","#9333ea","#a855f7","#615fff","#4f39f6","#8e51ff","#7f22fe","#9810fa","#ad46ff"]
+maxDistance: 3
 ```
 
 ## Known false positives
@@ -41,3 +42,4 @@ exceptions:
 
 - [prg.sh: Why Your AI Keeps Building the Same Purple Gradient Website (2025-10-26)](https://prg.sh/ramblings/Why-Your-AI-Keeps-Building-the-Same-Purple-Gradient-Website)
 - [Tailwind CSS v3: default colour palette](https://v3.tailwindcss.com/docs/customizing-colors)
+- [Tailwind CSS v4: colors (oklch default palette)](https://tailwindcss.com/docs/colors)

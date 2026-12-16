@@ -69,6 +69,10 @@ sources:
     title: "Tailwind CSS v3: default colour palette"
     url: https://v3.tailwindcss.com/docs/customizing-colors
     opened: "2026-09-24"
+  TW4:
+    title: "Tailwind CSS v4: colors (oklch default palette)"
+    url: https://tailwindcss.com/docs/colors
+    opened: "2026-12-16"
   AISKILL:
     title: "Banning Inter: Why Font Defaults Are the Slop Tell (2026-06-07)"
     url: https://aiskill.market/blog/banning-inter-the-font-tell

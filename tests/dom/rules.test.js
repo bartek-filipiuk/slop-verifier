@@ -64,3 +64,17 @@ test('mobile viewport and stdin HTML', { skip, timeout: 120000 }, async () => {
   assert.deepEqual(report.scope.viewports.map((v) => v.name), ['mobile'])
   assert.equal(report.findings[0].rule, 'banned-font')
 })
+
+test('colors-hex.html and colors-oklch.html: the same page in Tailwind v3 hex and v4 oklch gives the same findings', { skip, timeout: 120000 }, async () => {
+  const fired = async (file) => {
+    const { report } = await scan(file)
+    return report.findings.filter((f) => f.evidence.some((e) => e.via === 'dom')).map((f) => f.rule).sort()
+  }
+  const hex = await fired('colors-hex.html')
+  assert.deepEqual(hex, ['cream-background', 'default-palette', 'glassmorphism', 'neon-glow', 'purple-gradient'])
+  assert.deepEqual(await fired('colors-oklch.html'), hex)
+  const { report } = await scan('colors-oklch.html')
+  const palette = domOnly(report, 'default-palette').map((e) => e.actual)
+  assert.ok(palette.some((a) => /oklch\(.+\) = rgb\(97, 95, 255\)/.test(a)), palette.join(' | '))
+  assert.ok(!palette.some((a) => /21\.6|0\.216/.test(a)), 'stone text on the price-list link is not a palette hit')
+})
