@@ -110,8 +110,8 @@ Three kinds of detection:
   `@fontsource` imports, `@font-face` aliases, gradient stops and colour tokens (hex, `rgb()`,
   `oklch()`, `oklab()`), Tailwind utilities, `backdrop-filter`, reveal hooks.
   Every hit has `file:line`. Fast enough for pre-commit. Files over 2 MB are skipped, measured after
-  base64 `data:` URL payloads are cut out (nothing over 20 MB is read), so a single-file export with
-  embedded fonts and images is still scanned.
+  base64 `data:` URL payloads are cut out, so a single-file export with embedded fonts and images is
+  still scanned. HTML and CSS are read up to 20 MB raw, scripts and components only up to 2 MB.
 - **visual** (planned): rules on screenshots. The runner interface exists so the report schema will
   not change.
 
@@ -122,9 +122,12 @@ recommendations such as Bricolage Grotesque, Satoshi, JetBrains Mono, Inter Tigh
 Matching is by whole family name after normalisation, so *Inter Tight* is not *Inter* and *Geist
 Mono* is not *Geist*. An `@font-face` alias (`font-family: "Garden"`) is checked against the family
 stored in the font file: the OpenType `name` table of an embedded `data:` URL, a local file next to
-the source, or the font response the browser loaded (TTF, OTF, WOFF, WOFF2), and otherwise the font
-URL (Google Fonts gstatic slug, fontsource or plain file name such as `SpaceGrotesk-Bold.woff2`). The
-evidence shows both names: `Garden → Cormorant Garamond (from embedded font name table)`. The banlist is an opinion about **overuse in generated pages**, not about the
+the source, or the font response the browser loaded (TTF, OTF, WOFF, WOFF2). When a file can be
+read, its name table is final. Only when none can be is the font URL used (Google Fonts gstatic slug,
+fontsource package or file name such as `SpaceGrotesk-Bold.woff2`), and a file name counts only when
+the family is followed by nothing or a style, weight, subset, axis or version word: `Inter.var.woff2`
+is Inter, `RobotoMono-Regular.woff2` is not Roboto. The evidence shows both names:
+`Garden → Cormorant Garamond (from embedded font name table)`. The banlist is an opinion about **overuse in generated pages**, not about the
 quality of these typefaces. It ages: it states the month it reflects, and new patterns enter as P3
 first.
 
@@ -348,7 +351,7 @@ with Manus AI; the rubric text here is our own.
 ## License
 
 [MIT](LICENSE) © Bartek Filipiuk. The banlist names typefaces and links to their sources; the npm
-package ships no font files. The tests use two small SIL OFL 1.1 subsets (Manrope, DM Serif Display),
+package ships no font files. The tests use three small SIL OFL 1.1 subsets (Manrope, DM Serif Display, Lilita One),
 with their licences in [tests/fixtures/fonts](tests/fixtures/fonts).
 
 ---
@@ -373,7 +376,16 @@ npx slop-verifier https://example.pl --src ./src --out .slop --format md,json,sa
 - **P1** (blokuje): krój z banlisty. **P2**: popraw albo uzasadnij wyjątkiem z powodem w
   `slop.config.yaml`. **P3**: do przeczytania.
 - Polskie półpauzy i pauzy są poprawną typografią, więc nie ma na nie reguły; telefony, kody
-  pocztowe i sekcje z „wg Google, stan na 09.2026” nie fałszują `unsourced-stat`.
+  pocztowe i sekcje z „wg Google, stan na 09.2026” nie fałszują `unsourced-stat`; zaokrąglony
+  przycisk z telefonem lub e-mailem w pasku nagłówka nie jest pigułką nad H1 (`eyebrow-pill`).
+- Zmiana nazwy kroju nie pomaga: alias z `@font-face` (`font-family: "Garden"`) jest sprawdzany po
+  rodzinie zapisanej w pliku fontu (tabela `name` z osadzonego `data:` URL, pliku lokalnego albo
+  odpowiedzi pobranej przez przeglądarkę; TTF, OTF, WOFF, WOFF2), a gdy pliku nie da się odczytać,
+  po adresie (slug Google Fonts, pakiet fontsource, nazwa pliku). Dowód pokazuje obie nazwy:
+  `Garden → Cormorant Garamond (from embedded font name table)`. Jeśli marka naprawdę ma ten krój
+  w brandbooku, dodaj wyjątek z powodem.
+- Eksport do jednego pliku z osadzonymi fontami i obrazami jest skanowany: limit 2 MB na plik liczy
+  się po wycięciu danych base64 z `data:` URL (nic powyżej 20 MB nie jest czytane).
 - Rubryka ręczna (8 wymiarów × 0–2, dowód wymagany dla 2, blokery zawsze) uzupełnia automat tam,
   gdzie liczy się kontekst: brief, prawdziwość treści, rozpoznawalność.
 - Skill dla Claude Code: `integrations/claude-code/`, instrukcja dla Codexa:

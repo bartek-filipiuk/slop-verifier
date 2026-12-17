@@ -73,7 +73,7 @@ export async function verify(opts = {}) {
 
   const { findings, exceptions } = buildFindings({ rules: options.rules, domGroups: dom.groups, sourceHits: source.hits, exceptions: options.exceptions })
   const summary = summarize(findings, options.failOn)
-  const errors = [...dom.errors, ...(source.skipped ? [`${source.skipped} files skipped (over ${LIMITS.files} files, or over ${LIMITS.bytes / 1e6} MB per file without data: URL payloads, or ${LIMITS.rawBytes / 1e6} MB raw)`] : [])]
+  const errors = [...dom.errors, ...(source.skipped ? [`${source.skipped} files skipped (over ${LIMITS.files} files, or over ${LIMITS.bytes / 1e6} MB per file without data: URL payloads, or over ${LIMITS.rawBytes / 1e6} MB raw HTML/CSS, or unreadable)`] : [])]
   const report = {
     schemaVersion: 1,
     tool: { name: NAME, version: VERSION, rulesetVersion: options.rulesetVersion, banlistVersion: banlist.version },

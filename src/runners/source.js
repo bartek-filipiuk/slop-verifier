@@ -7,7 +7,7 @@
 import { realpathSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { aliasEvidence, FONT_LIMITS, resolveAliases } from '../fontfiles.js'
+import { aliasEvidence, fontBudget, resolveAliases } from '../fontfiles.js'
 import { firstFamily } from '../fonts.js'
 
 export const SOURCE_EXT = /\.(css|scss|html|htm|tsx|jsx|js|mjs|ts|vue|svelte|astro)$/i
@@ -15,9 +15,12 @@ const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', '.git', '.svelte-kit
 /**
  * files: per scan. bytes: per file, measured after base64 data: URL payloads are cut out, so a
  * single-file export with embedded fonts and images is still scanned. rawBytes: hard cap on what is
- * read from disk at all.
+ * read from disk for HTML and CSS; scripts and components are never read past `bytes`.
  */
 export const LIMITS = { files: 4000, bytes: 2_000_000, rawBytes: 20_000_000 }
+const RAW_OK = /\.(html?|css|scss)$/i
+/** Largest file the source runner reads from disk. @param {string} file */
+export const rawLimit = (file) => (RAW_OK.test(file) ? LIMITS.rawBytes : LIMITS.bytes)
 
 /** Minimal glob → RegExp (`**`, `*`, `?`), matched against POSIX paths relative to the scan root. */
 export function globToRegExp(glob) {
@@ -51,7 +54,7 @@ export async function walk(entry, { ignore = [], root = entry } = {}) {
       if (SKIP_DIRS.has(path.basename(p)) && p !== root) return
       for (const name of (await readdir(p)).sort()) await visit(path.join(p, name))
     } else if (SOURCE_EXT.test(p)) {
-      if (s.size > LIMITS.rawBytes) skipped++
+      if (s.size > rawLimit(p)) skipped++
       else files.push(p)
     }
   }
@@ -77,55 +80,119 @@ export function chromeContext(content, index) {
   return CHROME_RE.test(selector.replace(/\/\*[\s\S]*?\*\//g, ' ').trim())
 }
 
-/** Blanks block comments but keeps newlines, so line numbers stay right. */
-const blankComments = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
-
 /**
- * Cuts base64 data: URL payloads (embedded fonts, images) down to a placeholder. Newlines inside a
- * wrapped payload are kept, so line numbers stay right.
+ * Blanks block and HTML comments but keeps newlines, so line numbers stay right. A linear scan: a
+ * regex with a lazy body goes quadratic on thousands of unclosed "/*".
  * @param {string} text
  */
-export const stripDataUrls = (text) => text.replace(/(\bdata:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[^;,\s"')]*)*;base64,)([A-Za-z0-9+/=\r\n]{64,})/gi, (_, head, payload) => `${head}…${payload.replace(/[^\n]/g, '')}`)
+export function blankComments(text) {
+  let out = '', last = 0, from = 0
+  let block = -2, html = -2 // next "/*" and "<!--" at or after `from`; -1 = none left (or none closed)
+  for (;;) {
+    if (block !== -1 && block < from) block = text.indexOf('/*', from)
+    if (html !== -1 && html < from) html = text.indexOf('<!--', from)
+    if (block === -1 && html === -1) break
+    const isBlock = block !== -1 && (html === -1 || block < html)
+    const start = isBlock ? block : html
+    const close = isBlock ? '*/' : '-->'
+    const end = text.indexOf(close, start + (isBlock ? 2 : 4))
+    if (end === -1) {
+      // No closer after this opener means none after any later opener of the same kind either.
+      if (isBlock) block = -1; else html = -1
+      continue
+    }
+    const stop = end + close.length
+    out += text.slice(last, start) + text.slice(start, stop).replace(/[^\n]/g, ' ')
+    last = from = stop
+  }
+  return out + text.slice(last)
+}
 
-const FACE_RE = /@font-face\s*\{([^{}]*)\}/gi
+// Bounded header, so the scan stays linear on crafted input; the payload is walked char by char.
+const DATA_HEAD = /\bdata:[\w.+-]{1,60}\/[\w.+-]{1,60}(?:;[\w.+-]{1,40}=[^;,\s"')]{0,80}){0,4};base64,/gi
+const isBase64 = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 43 || c === 47 || c === 61 || c === 13 || c === 10
 
 /**
- * @font-face rules of one file, with their line numbers. Run on the full text, before the data: URL
- * payloads are cut out.
- * @param {string} text comments already blanked
- * @returns {Array<{ family: string, src: string[], line: number }>}
+ * Cuts base64 data: URL payloads (embedded fonts, images) of 64+ characters down to "…". Newlines
+ * inside a wrapped payload are kept, so line numbers stay right.
+ * @param {string} text
+ * @param {Map<number, string>} [payloads] filled with offset of the "…" in the result → payload
  */
-export function fontFaces(text) {
-  const out = []
-  let line = 1, last = 0
-  for (const m of text.matchAll(FACE_RE)) {
-    for (let i = last; i < m.index; i++) if (text.charCodeAt(i) === 10) line++
-    last = m.index
-    const family = firstFamily(/font-family\s*:\s*([^;]+)/i.exec(m[1])?.[1] ?? '')
-    const src = [...m[1].matchAll(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi)].map((u) => u[2].trim()).filter(Boolean).slice(0, 8)
-    if (family && src.length) out.push({ family, src, line })
-    if (out.length >= 200) break
+export function stripDataUrls(text, payloads) {
+  const re = new RegExp(DATA_HEAD)
+  let out = '', last = 0
+  while (re.exec(text)) {
+    const head = re.lastIndex
+    let i = head, newlines = ''
+    for (; i < text.length; i++) { const c = text.charCodeAt(i); if (c === 10) newlines += '\n'; else if (!isBase64(c)) break }
+    if (i - head < 64) continue
+    out += text.slice(last, head)
+    payloads?.set(out.length, text.slice(head, i))
+    out += `…${newlines}`
+    last = re.lastIndex = i
   }
-  return out
+  return out + text.slice(last)
 }
+
+const FACE_RE = /@font-face\s*\{([^{}]*)\}/gi
+const URL_RE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s(]*))\s*\)/gi
+export const FACE_BODY_MAX = 65_536
+
+/**
+ * Cuts data: payloads out of a file and lists its @font-face rules with their line numbers; data:
+ * src URLs get their payload back. Bodies over FACE_BODY_MAX (after the cut) are skipped.
+ * @param {string} text comments already blanked
+ * @returns {{ content: string, faces: Array<{ family: string, src: string[], line: number }> }}
+ */
+export function extractFaces(text) {
+  const payloads = new Map()
+  const content = stripDataUrls(text, /@font-face/i.test(text) ? payloads : undefined)
+  const faces = []
+  if (!payloads.size && !/@font-face/i.test(content)) return { content, faces }
+  let line = 1, last = 0
+  for (const m of content.matchAll(FACE_RE)) {
+    if (faces.length >= 200) break
+    for (let i = last; i < m.index; i++) if (content.charCodeAt(i) === 10) line++
+    last = m.index
+    const body = m[1]
+    if (body.length > FACE_BODY_MAX) continue
+    const family = firstFamily(/font-family\s*:\s*([^;]+)/i.exec(body)?.[1] ?? '')
+    const bodyAt = m.index + m[0].indexOf(body)
+    const src = []
+    const re = new RegExp(URL_RE)
+    for (let u; src.length < 8 && (u = re.exec(body));) {
+      let value = (u[1] ?? u[2] ?? u[3] ?? '').trim()
+      const cut = value.indexOf('…')
+      if (/^data:/i.test(value) && cut !== -1) {
+        const payload = payloads.get(bodyAt + u.index + u[0].indexOf(value) + cut)
+        if (payload === undefined) continue
+        value = value.slice(0, cut) + payload.replace(/\s+/g, '')
+      }
+      if (value) src.push(value)
+    }
+    if (family && src.length) faces.push({ family, src, line })
+  }
+  return { content, faces }
+}
+
+/** @font-face rules of one file (see extractFaces). @param {string} text comments already blanked */
+export const fontFaces = (text) => extractFaces(text).faces
 
 /**
  * Prepares one file for scanning: comments blanked, @font-face aliases resolved (data: URLs and
  * local font files next to the source), data: payloads cut out.
  * @param {string} raw
- * @param {{ fonts: ReturnType<import('../fonts.js').createMatcher>, abs?: string, roots?: string[] }} ctx
+ * @param {{ fonts: ReturnType<import('../fonts.js').createMatcher>, abs?: string, roots?: string[],
+ *   budget?: import('../fontfiles.js').FontBudget }} ctx budget: one per scan
  */
-export function prepareSource(raw, { fonts, abs, roots = [] }) {
-  const blanked = blankComments(raw)
+export function prepareSource(raw, { fonts, abs, roots = [], budget = fontBudget() }) {
+  const { content, faces } = extractFaces(blankComments(raw))
   const aliases = []
-  if (/@font-face/i.test(blanked)) {
-    const budget = { left: FONT_LIMITS.resolvePerScan }
-    for (const face of fontFaces(blanked)) {
-      const found = resolveAliases([face], fonts, { baseDir: abs ? path.dirname(abs) : undefined, roots, budget })
-      for (const a of found.values()) aliases.push({ ...a, line: face.line })
-    }
+  for (const face of faces) {
+    const found = resolveAliases([face], fonts, { baseDir: abs ? path.dirname(abs) : undefined, roots, budget })
+    for (const a of found.values()) aliases.push({ ...a, line: face.line })
   }
-  return { content: stripDataUrls(blanked), aliases }
+  return { content, aliases }
 }
 
 const hexToRgb = (hex) => {
@@ -315,11 +382,17 @@ export async function runSource(entries, ctx) {
   }
   // One file at a time: the raw text (up to LIMITS.rawBytes) is dropped once its data: payloads are
   // cut out, so memory stays bounded by the prepared sizes.
+  // A malformed file is skipped and counted, never the end of the scan.
   const files = []
+  const budget = fontBudget()
   for (const [file, rel] of all) {
-    const prepared = prepareSource(await readFile(file, 'utf8'), { fonts: ctx.fonts, abs: file, roots })
-    if (Buffer.byteLength(prepared.content) > LIMITS.bytes) skipped++
-    else files.push({ file: rel, ...prepared })
+    try {
+      const prepared = prepareSource(await readFile(file, 'utf8'), { fonts: ctx.fonts, abs: file, roots, budget })
+      if (Buffer.byteLength(prepared.content) > LIMITS.bytes) skipped++
+      else files.push({ file: rel, ...prepared })
+    } catch {
+      skipped++
+    }
   }
   return { hits: scanSource(files, ctx), files: files.length, skipped }
 }

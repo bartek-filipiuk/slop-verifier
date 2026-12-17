@@ -160,6 +160,13 @@ test('eyebrow-hero-header.html: a pill above the H1 still counts when the hero i
   assert.match(ev[0].actual, /"Now in beta"/)
 })
 
+test('eyebrow-section-header.html: a header inside the H1\'s own section is not site chrome', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('eyebrow-section-header.html')
+  const ev = domOnly(report, 'eyebrow-pill')
+  assert.equal(ev.length, 1)
+  assert.match(ev[0].actual, /"Now in beta"/)
+})
+
 test('@font-face aliases: embedded and local font files resolve to their real family', { skip, timeout: 120000 }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'slop-alias-dom-'))
   mkdirSync(path.join(dir, 'fonts')); mkdirSync(path.join(dir, 'css'))
@@ -188,7 +195,7 @@ test('@font-face alias over HTTP: the font response the browser loaded is read, 
   const font = readFileSync(fixture('fonts/dm-serif-display-latin-ext.woff'))
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Alias</title><style>@font-face { font-family: House; src: url(/assets/brand.woff) format("woff"); } h1 { font-family: House, serif; }</style></head><body><main><h1>House face</h1></main></body></html>'
   const server = createServer((req, res) => {
-    if (req.url === '/assets/brand.woff') { res.writeHead(200, { 'content-type': 'font/woff' }); res.end(font) } else { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html) }
+    if (req.url === '/assets/brand.woff') { res.writeHead(200, { 'content-type': 'font/woff', 'content-length': font.length }); res.end(font) } else { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html) }
   })
   await new Promise((resolve) => server.listen(0, 'localhost', () => resolve(undefined)))
   try {

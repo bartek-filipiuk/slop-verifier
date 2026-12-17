@@ -32,13 +32,15 @@ rules:
       Source: the first family of a font declaration, every family in a Google Fonts css2 link, and
       next/font/google imports. Both: an @font-face alias ("Garden") whose font file is a listed
       family, read from the font's name table (embedded data: URL, local file, or the response the
-      browser loaded) or, failing that, from a Google Fonts, fontsource or plain font file name.
+      browser loaded), final when any src can be read; otherwise from a Google Fonts slug, fontsource
+      package or font file name in which the family is followed only by style, weight, subset, axis
+      or version words.
     sources: [ANT, KRB, ADC, SD, AISKILL, HN-FONTS]
     params: { list: "fonts-banlist.json#banned" }
     implementation: { dom: "collect#fonts", source: "builtin:fonts" }
     falsePositives:
       - The face is part of an existing brand identity (brandbook). Add an exception with the reason.
-      - A font file named after a listed family that holds another face (the name table wins when the file is readable).
+      - A font file named after a listed family that holds another face and cannot be read (remote, chunked or cross-origin); when the file is readable its name table decides.
     since: "2026.09"
 
   - id: system-font-only
@@ -253,7 +255,8 @@ rules:
     detect: >-
       A filled or bordered element 16-56px high, at most 6 words, with radius of at least half its
       height, ending at most 220px above the H1 and overlapping it horizontally. Skipped: tel: and
-      mailto: links, and anything in a header, nav or [role=banner] that does not also hold the H1.
+      mailto: links, and anything in a nav or [role=banner], or in a header outside the H1's own
+      section or article, that does not also hold the H1.
     sources: [IMP, KRB, ADC]
     params: { minHeight: 16, maxHeight: 56, maxWords: 6, maxGap: 220 }
     implementation: { dom: "collect#eyebrow-pill" }
