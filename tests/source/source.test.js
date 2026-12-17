@@ -6,7 +6,7 @@ import path from 'node:path'
 import { resolveOptions } from '../../src/config.js'
 import { buildFindings } from '../../src/findings.js'
 import { createMatcher, loadBanlist } from '../../src/fonts.js'
-import { chromeContext, googleFontFamilies, globToRegExp, LIMITS, parseColor, runSource, scanSource, stripDataUrls } from '../../src/runners/source.js'
+import { blankComments, chromeContext, fontFaces, googleFontFamilies, globToRegExp, LIMITS, parseColor, runSource, scanSource, stripDataUrls } from '../../src/runners/source.js'
 import { fixture } from '../helpers.js'
 
 const opts = resolveOptions()
@@ -178,4 +178,57 @@ test('single-file export over 2 MB: data: payloads do not count, line numbers st
   writeFileSync(path.join(dir, 'huge.html'), `<img src="data:image/png;base64,${'A'.repeat(LIMITS.rawBytes + 10)}">`)
   const big = await runSource([path.join(dir, 'big.css'), path.join(dir, 'huge.html')], { ...ctx, root: dir })
   assert.deepEqual({ files: big.files, skipped: big.skipped }, { files: 0, skipped: 2 })
+})
+
+test('@font-face aliases: a readable name table is final; sibling families are not guessed as listed', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-alias-guard-'))
+  mkdirSync(path.join(dir, 'site/fonts'), { recursive: true })
+  // Lilita One (not listed) stored under Inter's file names.
+  copyFileSync(fixture('fonts/lilita-one-latin-ext.woff'), path.join(dir, 'site/fonts/inter.woff'))
+  writeFileSync(path.join(dir, 'site/theme.css'), [
+    '@font-face { font-family: Code; src: url(fonts/RobotoMono-Regular.woff) format("woff"), url(fonts/RobotoMono-Regular.ttf) format("truetype"); }',
+    '@font-face { font-family: Code2; src: url(/fonts/RobotoMono-Regular.woff2) format("woff2"); }',
+    '@font-face { font-family: Code3; src: url(https://cdn.jsdelivr.net/npm/@fontsource/roboto-mono@5/files/roboto-mono-latin-400-normal.woff2); }',
+    '@font-face { font-family: Body; src: url(fonts/inter.woff) format("woff"), url(fonts/inter.ttf) format("truetype"); }',
+    '@font-face { font-family: Body2; src: url(fonts/inter.ttf) format("truetype"), url(fonts/inter.woff) format("woff"); }',
+    '@font-face { font-family: Var; src: url(fonts/Inter.var.woff2); }',
+    '@font-face { font-family: Helper; src: url(fonts/inter-v13-latin-regular.woff2); }',
+    '@font-face { font-family: Hashed; src: url(/_astro/space-grotesk-latin-wght-normal-BhU9QXUp.woff2); }',
+  ].join('\n'))
+  const { hits } = await runSource([path.join(dir, 'site')], { ...ctx, root: dir })
+  assert.deepEqual(hits.filter((h) => /-font$/.test(h.rule)).map((h) => `${h.rule}:${h.line} ${h.actual}`), [
+    'banned-font:6 @font-face Var → Inter (from font file name Inter.var.woff2)',
+    'banned-font:7 @font-face Helper → Inter (from font file name inter-v13-latin-regular.woff2)',
+    'banned-font:8 @font-face Hashed → Space Grotesk (from font file name space-grotesk-latin-wght-normal-BhU9QXUp.woff2)',
+  ])
+})
+
+test('crafted input stays fast and never stops the scan: 16 MB payload, data: header floods, unclosed comments, huge @font-face', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-crafted-'))
+  writeFileSync(path.join(dir, 'export.html'), `<style>.a { background: url(data:image/png;base64,${'QUJD'.repeat(4_000_000)}); }\nbody { font-family: Inter; }</style>`)
+  writeFileSync(path.join(dir, 'flood.css'), `${'data:a/b;k='.repeat(80_000)}\n.b { font-family: Poppins; }`)
+  writeFileSync(path.join(dir, 'comments.css'), `${'/*x'.repeat(150_000)}\n.c { font-family: Lato; }`)
+  writeFileSync(path.join(dir, 'face.css'), `@font-face { font-family: X; ${'url("'.repeat(20_000)}${'A'.repeat(70_000)} }\n.d { font-family: Roboto; }`)
+  const started = Date.now()
+  const { hits, files, skipped } = await runSource([dir], { ...ctx, root: dir })
+  assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`)
+  assert.deepEqual({ files, skipped }, { files: 4, skipped: 0 })
+  // Unclosed comments are left as text (as before), so all four declarations are read.
+  assert.deepEqual(hits.filter((h) => h.rule === 'banned-font').map((h) => `${h.file}:${h.line}`).sort(), ['comments.css:2', 'export.html:2', 'face.css:2', 'flood.css:2'])
+})
+
+test('scripts are not read past 2 MB raw; HTML and CSS are, up to 20 MB', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-raw-'))
+  const payload = `data:image/png;base64,${'A'.repeat(3_000_000)}`
+  writeFileSync(path.join(dir, 'bundle.js'), `const img = "${payload}"\nconst f = { fontFamily: 'Inter' }`)
+  writeFileSync(path.join(dir, 'page.css'), `.a { background: url(${payload}) }\n.b { font-family: Inter }`)
+  const { files, skipped } = await runSource([dir], { ...ctx, root: dir })
+  assert.deepEqual({ files, skipped }, { files: 1, skipped: 1 })
+})
+
+test('blankComments and fontFaces: comments blanked with lines kept, data: payloads restored for src', () => {
+  assert.equal(blankComments('a /* x\ny */ b <!-- c\n--> d /* open'), 'a     \n     b       \n    d /* open')
+  const css = `/* @font-face { font-family: Ghost; src: url(a.woff) } */\n@font-face {\n  font-family: "A";\n  src: url("data:font/woff2;base64,${'B'.repeat(80)}") format("woff2"), url('b.woff') format("woff"), url(c.ttf);\n}`
+  const faces = fontFaces(blankComments(css))
+  assert.deepEqual(faces, [{ family: 'A', src: [`data:font/woff2;base64,${'B'.repeat(80)}`, 'b.woff', 'c.ttf'], line: 2 }])
 })

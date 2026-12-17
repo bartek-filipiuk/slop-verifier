@@ -7,8 +7,8 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { collect } from '../browser/collect.js'
-import { aliasEvidence, FONT_LIMITS, insideRoots, resolveAliases } from '../fontfiles.js'
-import { fontFaces, LIMITS } from './source.js'
+import { aliasEvidence, FONT_LIMITS, fontBudget, insideRoots, resolveAliases } from '../fontfiles.js'
+import { blankComments, fontFaces, LIMITS } from './source.js'
 import { createHostGuard, parseTargetUrl } from '../net.js'
 
 export const VIEWPORTS = {
@@ -81,7 +81,8 @@ export function localSheetFaces(hrefs, roots) {
     let file
     try { file = insideRoots(fileURLToPath(href.replace(/[?#].*$/, '')), roots, LIMITS.rawBytes) } catch { file = null }
     if (!file) continue
-    const text = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    let text
+    try { text = blankComments(readFileSync(file, 'utf8')) } catch { continue }
     for (const f of fontFaces(text)) {
       const src = f.src.flatMap((u) => { try { return [/^data:/i.test(u) ? u : new URL(u, href).href] } catch { return [] } })
       faces.push({ family: f.family, src })
@@ -89,6 +90,8 @@ export function localSheetFaces(hrefs, roots) {
   }
   return faces
 }
+
+const FONT_WAIT_MS = 5000
 
 const slug = (s) => s.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 80) || 'page'
 
@@ -134,6 +137,7 @@ export async function runDom(opts) {
   const browser = await chromium.launch({ headless: true })
   const groups = [], errors = []
   const aliasCache = new Map()
+  const budget = fontBudget()
   const userAgent = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36 slop-verifier/${version}`
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true })
   try {
@@ -154,13 +158,16 @@ export async function runDom(opts) {
         for (const href of pages) {
           const page = await context.newPage()
           // Font files the page loads over the network, kept for the @font-face alias check; only on
-          // the first viewport of each page, bounded in count and size.
+          // the first viewport of each page, at most 40, only with a declared size under the cap
+          // (checked again on the body; a chunked response without one is left to the URL guess),
+          // and never waited for longer than FONT_WAIT_MS.
           const firstVisit = !aliasCache.has(href)
           const fontBodies = new Map(), pending = []
           if (firstVisit) {
             page.on('response', (res) => {
-              if (res.request().resourceType() !== 'font' || pending.length >= 40 || Number(res.headers()['content-length'] ?? 0) > FONT_LIMITS.fontBytes) return
-              pending.push(res.body().then((b) => { if (b.length <= FONT_LIMITS.fontBytes) fontBodies.set(res.url(), b) }, () => {}))
+              const declared = Number(res.headers()['content-length'])
+              if (res.request().resourceType() !== 'font' || pending.length >= 40 || !(declared > 0 && declared <= FONT_LIMITS.fontBytes)) return
+              pending.push(res.body().then((b) => { if (b.length <= declared) fontBodies.set(res.url(), b) }, () => {}))
             })
           }
           try {
@@ -172,11 +179,13 @@ export async function runDom(opts) {
             await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]))
             const raw = await page.evaluate(collect, { ...baseArgs, exceptions: pageExceptions(href), faces: firstVisit })
             if (firstVisit) {
-              await Promise.all(pending)
+              let timer
+              await Promise.race([Promise.all(pending), new Promise((resolve) => { timer = setTimeout(resolve, FONT_WAIT_MS) })])
+              clearTimeout(timer)
               const baseDir = target.kind === 'file' ? path.dirname(path.resolve(target.value)) : undefined
               const roots = baseDir ? [realRoot(baseDir)] : []
               const faces = [...(raw.faces ?? []), ...localSheetFaces(raw.unreadSheets ?? [], roots)]
-              aliasCache.set(href, resolveAliases(faces, matcher, { bodies: fontBodies, baseDir, roots }))
+              aliasCache.set(href, resolveAliases(faces, matcher, { bodies: new Map(fontBodies), baseDir, roots, budget }))
             }
             const f = fontHits(raw.fonts, matcher, new Set(fontRules), exceptions, aliasCache.get(href))
             let screenshot

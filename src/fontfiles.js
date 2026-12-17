@@ -13,10 +13,11 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { brotliDecompressSync, inflateSync } from 'node:zlib'
 import { normalizeFamily } from './fonts.js'
 
-export const FONT_LIMITS = { fontBytes: 10_000_000, decompressed: 32_000_000, maxTables: 512, maxNameRecords: 4096, resolvePerScan: 64 }
+export const FONT_LIMITS = { fontBytes: 10_000_000, decompressed: 32_000_000, maxTables: 512, maxNameRecords: 4096, resolvePerScan: 100 }
 export const FONT_FILE = /\.(woff2?|ttf|otf|ttc)$/i
 
 // WOFF2 known-table index (spec section 5.2); only name, glyf and loca matter here.
@@ -151,6 +152,8 @@ export function dataUrlBytes(url) {
   return Buffer.from(payload, 'base64')
 }
 
+const FILE_NAME_TOKEN = /^(?:\d+|v|[a-z]?\d+[a-z0-9]*|thin|hairline|extra|ultra|semi|demi|light|extralight|ultralight|regular|book|normal|roman|medium|semibold|demibold|bold|extrabold|ultrabold|black|heavy|italic|oblique|variable|var|vf|font|web|webfont|wght|opsz|wdth|slnt|ital|latin|ext|cyrillic|greek|vietnamese|subset|min|pt)$/
+
 /** Lowercase words of a file or package name: "IBMPlexMono-Bold" → ibm plex mono bold. */
 const words = (s) => s
   .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -162,8 +165,10 @@ const words = (s) => s
 
 /**
  * Listed family (banlist or grey list) a font URL points at, from the gstatic slug, a fontsource
- * package or file name, or the file name: the family's words must open the name, so
- * "interstate-regular.woff2" is not Inter and "InterTight-Bold.ttf" is Inter Tight, not Inter.
+ * package or file name, or the file name. The family's words must open the name and be followed by
+ * nothing or a style, weight, subset, axis or version word, so "interstate-regular.woff2" is not
+ * Inter, "RobotoMono-Regular.woff2" is not Roboto and "InterTight-Bold.ttf" is Inter Tight. A
+ * fontsource package of an unlisted family gives null, whatever its file names say.
  * @param {string} url
  * @param {string[]} families
  * @returns {{ family: string, via: string } | null}
@@ -186,14 +191,19 @@ export function familyFromUrl(url, families) {
     let best = null
     for (const e of entries) {
       const n = e.words.length
-      const matches = (w.length >= n && e.words.every((x, i) => w[i] === x)) || w[0] === compact(e.words)
-      if (matches && (!best || n > best.words.length)) best = e
+      const split = w.length >= n && e.words.every((x, i) => w[i] === x)
+      const matches = split || w[0] === compact(e.words)
+      // "RobotoMono-Regular" is Roboto Mono, a family of its own: the word after the family's
+      // words must be a style, weight, subset, axis or version token, never another name word.
+      const rest = w.slice(split ? n : 1)
+      if (matches && (!rest.length || FILE_NAME_TOKEN.test(rest[0])) && (!best || n > best.words.length)) best = e
     }
     return best
   }
   const pkg = /@fontsource(?:-variable)?\/([a-z0-9-]+)/i.exec(pathname)?.[1]
   const fromPkg = pkg && entries.find((e) => compact(e.words) === pkg.replace(/-/g, '').toLowerCase())
   if (fromPkg) return { family: fromPkg.family, via: 'fontsource package in the URL' }
+  if (pkg) return null // a fontsource package of some other family: its file names repeat that name
   const base = path.posix.basename(pathname)
   if (!FONT_FILE.test(base)) return null
   const hit = opening(base.replace(FONT_FILE, ''))
@@ -221,22 +231,38 @@ export function insideRoots(file, roots, maxBytes) {
 const localFont = (file, roots) => (FONT_FILE.test(file) ? insideRoots(file, roots, FONT_LIMITS.fontBytes) : null)
 
 /**
- * Resolves one @font-face src URL to the real family it holds.
+ * @typedef {{ left: number, cache: Map<string, { family: string, via: string } | null> }} FontBudget
+ *   One per scan: font decodes left (cache hits are free; duplicates are common) and the results so far.
+ */
+
+/** @returns {FontBudget} */
+export const fontBudget = () => ({ left: FONT_LIMITS.resolvePerScan, cache: new Map() })
+
+const decode = (key, budget, read) => {
+  if (budget.cache.has(key)) return budget.cache.get(key)
+  if (budget.left <= 0) return null
+  budget.left--
+  const result = read()
+  budget.cache.set(key, result)
+  return result
+}
+
+/**
+ * Family stored in the font a src URL points at, when its bytes are available: an embedded data:
+ * URL, a font response captured by the browser, or a local file inside `roots`.
+ * Returns null when the bytes could not be read or parsed (or the budget is spent).
  * @param {string} url absolute, data:, file:, or relative to `baseDir`
- * @param {{ families: string[], bodies?: Map<string, Buffer>, baseDir?: string, roots?: string[] }} ctx
- *   bodies: font responses captured by the browser; baseDir/roots: local files the scan may read
+ * @param {{ bodies?: Map<string, Buffer>, baseDir?: string, roots?: string[], budget?: FontBudget }} ctx
  * @returns {{ family: string, via: string } | null}
  */
-export function resolveFontUrl(url, { families, bodies, baseDir, roots = [] }) {
+export function readFontFamily(url, { bodies, baseDir, roots = [], budget = fontBudget() }) {
+  const named = (family, via) => (family ? { family, via } : null)
   if (/^data:/i.test(url)) {
-    const family = familyFromFontBytes(dataUrlBytes(url) ?? Buffer.alloc(0))
-    return family ? { family, via: 'embedded font name table' } : null
+    const key = `data:${createHash('sha1').update(url).digest('hex')}`
+    return decode(key, budget, () => named(familyFromFontBytes(dataUrlBytes(url) ?? Buffer.alloc(0)), 'embedded font name table'))
   }
   const body = bodies?.get(url)
-  if (body) {
-    const family = familyFromFontBytes(body)
-    if (family) return { family, via: `name table of ${shortUrl(url)}` }
-  }
+  if (body) return decode(`body:${url}`, budget, () => named(familyFromFontBytes(body), `name table of ${shortUrl(url)}`))
   let file = null
   if (/^file:/i.test(url)) { try { file = fileURLToPath(url.replace(/[?#].*$/, '')) } catch { file = null } }
   else if (baseDir && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url)) {
@@ -245,11 +271,8 @@ export function resolveFontUrl(url, { families, bodies, baseDir, roots = [] }) {
     file = rel.startsWith('/') ? null : path.resolve(baseDir, rel)
   }
   const local = file && roots.length ? localFont(file, roots) : null
-  if (local) {
-    const family = familyFromFontBytes(readFileSync(local))
-    if (family) return { family, via: `name table of ${path.basename(local)}` }
-  }
-  return familyFromUrl(url, families)
+  if (local) return decode(`file:${local}`, budget, () => named(familyFromFontBytes(readFileSync(local)), `name table of ${path.basename(local)}`))
+  return null
 }
 
 const shortUrl = (url) => { try { const u = new URL(url); return path.posix.basename(u.pathname) || u.hostname } catch { return url.slice(0, 60) } }
@@ -276,30 +299,29 @@ export function classifyReal(name, matcher) {
 
 /**
  * Maps @font-face aliases to listed families. An alias that is itself on a list, or whose font is
- * not on one, is left out: the usual family-name check handles it.
+ * not on one, is left out: the usual family-name check handles it. When any src of a face can be
+ * read, the name table is final for that face; file names are only a fallback when none can be.
  * @param {Array<{ family: string, src: string[] }>} faces
  * @param {ReturnType<import('./fonts.js').createMatcher>} matcher
- * @param {{ bodies?: Map<string, Buffer>, baseDir?: string, roots?: string[], budget?: { left: number } }} [ctx]
- *   budget: font URLs left to resolve, shared across calls for one file or page (a crafted page full
- *   of decompression bombs costs at most this many bounded decodes)
+ * @param {{ bodies?: Map<string, Buffer>, baseDir?: string, roots?: string[], budget?: FontBudget }} [ctx]
+ *   budget: shared across every file or page of one scan
  * @returns {Map<string, { alias: string, real: string, via: string, cls: 'banned' | 'grey' }>} keyed by matcher.canon(alias)
  */
 export function resolveAliases(faces, matcher, ctx = {}) {
   const families = [...matcher.bannedFamilies(), ...matcher.greyFamilies()]
+  const budget = ctx.budget ?? fontBudget()
   const out = new Map()
-  const budget = ctx.budget ?? { left: FONT_LIMITS.resolvePerScan }
   for (const face of faces.slice(0, 200)) {
     if (!face.family || matcher.classify(face.family)) continue
     const key = matcher.canon(face.family)
     if (out.get(key)?.cls === 'banned') continue
-    for (const url of face.src.slice(0, 8)) {
-      if (budget.left-- <= 0) return out
-      const found = resolveFontUrl(url, { ...ctx, families })
-      const real = found && classifyReal(found.family, matcher)
-      if (!real) continue
-      if (!out.has(key) || real.cls === 'banned') out.set(key, { alias: face.family, real: real.family, via: found.via, cls: real.cls })
-      break
-    }
+    const src = face.src.slice(0, 8)
+    let found = null
+    for (const url of src) if ((found = readFontFamily(url, { ...ctx, budget }))) break
+    // Unreadable or unparseable everywhere: the file names are all that is left.
+    if (!found) for (const url of src) if ((found = familyFromUrl(url, families))) break
+    const real = found && classifyReal(found.family, matcher)
+    if (real && (!out.has(key) || real.cls === 'banned')) out.set(key, { alias: face.family, real: real.family, via: found.via, cls: real.cls })
   }
   return out
 }
