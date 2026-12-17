@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { verify } from '../../src/index.js'
@@ -157,4 +158,43 @@ test('eyebrow-hero-header.html: a pill above the H1 still counts when the hero i
   assert.equal(ev.length, 1)
   assert.match(ev[0].selector, /span$/)
   assert.match(ev[0].actual, /"Now in beta"/)
+})
+
+test('@font-face aliases: embedded and local font files resolve to their real family', { skip, timeout: 120000 }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-alias-dom-'))
+  mkdirSync(path.join(dir, 'fonts')); mkdirSync(path.join(dir, 'css'))
+  copyFileSync(fixture('fonts/dm-serif-display-latin-ext.woff'), path.join(dir, 'fonts/quiet.woff'))
+  const woff2 = readFileSync(fixture('fonts/manrope-vietnamese.woff2')).toString('base64')
+  writeFileSync(path.join(dir, 'css/site.css'), '@font-face { font-family: Quiet; src: url(../fonts/quiet.woff) format("woff"); }\nh2 { font-family: Quiet, serif; }\n')
+  writeFileSync(path.join(dir, 'index.html'), [
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Alias</title>',
+    '<link rel="stylesheet" href="css/site.css">',
+    `<style>@font-face { font-family: 'Garden'; src: url(data:font/woff2;base64,${woff2}) format('woff2'); }`,
+    'body { font-family: Garden, Georgia, serif; }</style></head>',
+    '<body><main><h1>Garden studio</h1><h2>Services</h2><p>Body copy.</p></main></body></html>',
+  ].join('\n'))
+  const { report } = await verify({ target: path.join(dir, 'index.html'), cwd: dir, configPath: false, viewports: ['desktop'] })
+  const banned = domOnly(report, 'banned-font').map((e) => e.actual)
+  assert.ok(banned.some((a) => /"Garden" .*; Garden → Manrope \(from embedded font name table\)/.test(a)), banned.join(' | '))
+  const grey = domOnly(report, 'grey-font').map((e) => e.actual)
+  assert.ok(grey.some((a) => /Quiet → DM Serif Display \(from name table of quiet\.woff\)/.test(a)), grey.join(' | '))
+  assert.equal(report.findings.find((f) => f.rule === 'font-not-loaded'), undefined, 'an alias that resolves is not reported as not loaded')
+  const src = report.findings.flatMap((f) => f.evidence.filter((e) => e.via === 'source').map((e) => `${f.rule} ${e.file}:${e.line} ${e.actual}`))
+  assert.ok(src.includes('grey-font css/site.css:1 @font-face Quiet → DM Serif Display (from name table of quiet.woff)'), src.join(' | '))
+  assert.ok(src.includes('banned-font index.html:3 @font-face Garden → Manrope (from embedded font name table)'), src.join(' | '))
+})
+
+test('@font-face alias over HTTP: the font response the browser loaded is read, not guessed from the URL', { skip, timeout: 120000 }, async () => {
+  const font = readFileSync(fixture('fonts/dm-serif-display-latin-ext.woff'))
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Alias</title><style>@font-face { font-family: House; src: url(/assets/brand.woff) format("woff"); } h1 { font-family: House, serif; }</style></head><body><main><h1>House face</h1></main></body></html>'
+  const server = createServer((req, res) => {
+    if (req.url === '/assets/brand.woff') { res.writeHead(200, { 'content-type': 'font/woff' }); res.end(font) } else { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html) }
+  })
+  await new Promise((resolve) => server.listen(0, 'localhost', () => resolve(undefined)))
+  try {
+    const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port
+    const { report } = await verify({ target: `http://localhost:${port}/`, cwd: ROOT, configPath: false, viewports: ['desktop'] })
+    const grey = domOnly(report, 'grey-font').map((e) => e.actual)
+    assert.ok(grey.some((a) => /"House" .*; House → DM Serif Display \(from name table of brand\.woff\)/.test(a)), grey.join(' | '))
+  } finally { server.close() }
 })

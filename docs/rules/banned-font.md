@@ -14,7 +14,7 @@ Pick a pair that fits the business (material, era, tone) and is not on the list.
 
 ## How it is detected
 
-DOM: the first computed font-family of any element with its own text is on the banlist. Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports.
+DOM: the first computed font-family of any element with its own text is on the banlist. Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports. Both: an @font-face alias ("Garden") whose font file is a listed family, read from the font's name table (embedded data: URL, local file, or the response the browser loaded) or, failing that, from a Google Fonts, fontsource or plain font file name.
 
 ## Parameters
 
@@ -27,6 +27,7 @@ list: "fonts-banlist.json#banned"
 ## Known false positives
 
 - The face is part of an existing brand identity (brandbook). Add an exception with the reason.
+- A font file named after a listed family that holds another face (the name table wins when the file is readable).
 
 If this finding is a deliberate decision, record it instead of hiding it:
 

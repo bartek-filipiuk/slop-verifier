@@ -30,12 +30,15 @@ rules:
     detect: >-
       DOM: the first computed font-family of any element with its own text is on the banlist.
       Source: the first family of a font declaration, every family in a Google Fonts css2 link, and
-      next/font/google imports.
+      next/font/google imports. Both: an @font-face alias ("Garden") whose font file is a listed
+      family, read from the font's name table (embedded data: URL, local file, or the response the
+      browser loaded) or, failing that, from a Google Fonts, fontsource or plain font file name.
     sources: [ANT, KRB, ADC, SD, AISKILL, HN-FONTS]
     params: { list: "fonts-banlist.json#banned" }
     implementation: { dom: "collect#fonts", source: "builtin:fonts" }
     falsePositives:
       - The face is part of an existing brand identity (brandbook). Add an exception with the reason.
+      - A font file named after a listed family that holds another face (the name table wins when the file is readable).
     since: "2026.09"
 
   - id: system-font-only

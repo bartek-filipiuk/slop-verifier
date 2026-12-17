@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { resolveOptions } from '../../src/config.js'
@@ -129,6 +129,33 @@ test('Polish cliché stems: inflected forms match, negations and literal tailori
   const hit = (t) => patterns.some((re) => re.test(t))
   for (const t of ['Najwyższa jakość', 'meble najwyższej jakości', 'Indywidualnego podejścia', 'Kompleksową obsługę', 'rozwiązania szyte na miarę', 'Szeroki wachlarz usług', 'spełnimy nawet najbardziej wygórowane oczekiwania', 'bezkonkurencyjne ceny']) assert.ok(hit(t), t)
   for (const t of ['nieprofesjonalną obsługę', 'niespełnione oczekiwania', 'zeszyt na miarę', 'Garnitur szyty na miarę w 3 tygodnie', 'Zasłony szyte na miarę', 'z niezaufanym partnerem']) assert.ok(!hit(t), t)
+})
+
+test('@font-face aliases: embedded font, local file, font file name; nothing read outside the scanned entry', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-alias-'))
+  mkdirSync(path.join(dir, 'site/fonts'), { recursive: true })
+  // Neutral file names, so the local hit can only come from the name table.
+  copyFileSync(fixture('fonts/manrope-vietnamese.woff2'), path.join(dir, 'site/fonts/brand.woff2'))
+  copyFileSync(fixture('fonts/manrope-vietnamese.woff2'), path.join(dir, 'outside.woff2'))
+  const ttf = readFileSync(fixture('fonts/dm-serif-display-latin-ext.ttf')).toString('base64')
+  writeFileSync(path.join(dir, 'site/theme.css'), [
+    '/* @font-face { font-family: Ghost; src: url(fonts/brand.woff2) } */',
+    '@font-face {', '  font-family: "Brand";', '  src: url("fonts/brand.woff2") format("woff2");', '}',
+    `@font-face { font-family: Quiet; src: url(data:font/ttf;base64,${ttf}) format("truetype"); }`,
+    '@font-face { font-family: "Serif Body"; src: url(/static/cormorant-garamond-latin-400-normal.woff2) format("woff2"); }',
+    '@font-face { font-family: Escape; src: url(../outside.woff2); }',
+    '@font-face { font-family: "Inter"; src: url(fonts/brand.woff2); }',
+    '@font-face { font-family: Broken; src: url(data:font/woff2;base64,d09GMgABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA); }',
+    'body { font-family: Brand, serif; }',
+  ].join('\n'))
+  const { hits, files } = await runSource([path.join(dir, 'site')], { ...ctx, root: dir })
+  assert.equal(files, 1)
+  assert.deepEqual(hits.filter((h) => /-font$/.test(h.rule)).map((h) => `${h.rule} ${h.file}:${h.line} ${h.actual}`).sort(), [
+    'banned-font site/theme.css:2 @font-face Brand → Manrope (from name table of brand.woff2)',
+    'banned-font site/theme.css:7 @font-face Serif Body → Cormorant Garamond (from font file name cormorant-garamond-latin-400-normal.woff2)',
+    'banned-font site/theme.css:9 font-family: "Inter" → "Inter"',
+    'grey-font site/theme.css:6 @font-face Quiet → DM Serif Display (from embedded font name table)',
+  ])
 })
 
 test('single-file export over 2 MB: data: payloads do not count, line numbers stay right, raw cap holds', async () => {

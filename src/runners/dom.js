@@ -2,10 +2,13 @@
  * DOM runner: renders pages in Playwright Chromium and runs src/browser/collect.js per viewport.
  * Playwright is an optional peer dependency; source-only scans never load it.
  */
+import { readFileSync, realpathSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { collect } from '../browser/collect.js'
+import { aliasEvidence, FONT_LIMITS, insideRoots, resolveAliases } from '../fontfiles.js'
+import { fontFaces, LIMITS } from './source.js'
 import { createHostGuard, parseTargetUrl } from '../net.js'
 
 export const VIEWPORTS = {
@@ -29,12 +32,16 @@ export async function loadPlaywright() {
  * @param {ReturnType<import('../fonts.js').createMatcher>} matcher
  * @param {Set<string>} enabled
  * @param {Array<{ rule: string }>} exceptions config exceptions (index = position)
+ * @param {Map<string, { alias: string, real: string, via: string, cls: 'banned' | 'grey' }>} [aliases]
+ *   @font-face aliases resolved to listed families (src/fontfiles.js), keyed by matcher.canon(alias)
  */
-export function fontHits(fonts, matcher, enabled, exceptions = []) {
+export function fontHits(fonts, matcher, enabled, exceptions = [], aliases = new Map()) {
   const hits = [], ignored = []
   const covers = (attr, rule) => { const list = String(attr ?? '').split(',').map((x) => x.trim()).filter(Boolean); return !list.length || list.includes(rule) || list.includes('all') }
   for (const f of fonts) {
-    const cls = matcher.classify(f.family)
+    let cls = matcher.classify(f.family)
+    const alias = cls ? null : aliases.get(matcher.canon(f.family))
+    if (alias) cls = alias.cls
     let rule = null
     if (cls === 'banned') rule = 'banned-font'
     else if (cls === 'grey') rule = 'grey-font'
@@ -43,7 +50,7 @@ export function fontHits(fonts, matcher, enabled, exceptions = []) {
     if (!rule || !enabled.has(rule)) continue
     const actual = rule === 'font-not-loaded'
       ? `"${f.family}" is declared first but not available in document.fonts`
-      : `font-family starts with "${f.family}" (${f.elements} text element${f.elements === 1 ? '' : 's'})`
+      : `font-family starts with "${f.family}" (${f.elements} text element${f.elements === 1 ? '' : 's'})${alias ? `; ${aliasEvidence(alias)}` : ''}`
     let open = null
     for (const v of f.variants) {
       const ex = v.ex.find((i) => exceptions[i]?.rule === rule)
@@ -58,6 +65,30 @@ export function fontHits(fonts, matcher, enabled, exceptions = []) {
 
 /** "/oferta" matches "/oferta" and "/oferta/"; a trailing "*" matches a prefix. */
 export const pathMatches = (pathname, pattern) => pattern.endsWith('*') ? pathname.startsWith(pattern.slice(0, -1)) : pathname.replace(/\/$/, '') === pattern.replace(/\/$/, '')
+
+const realRoot = (dir) => { try { return realpathSync(dir) } catch { return dir } }
+
+/**
+ * @font-face rules of local stylesheets the page could not read through CSSOM (a file:// page treats
+ * its linked sheets as cross-origin). Only files inside `roots`; src URLs resolved against the sheet.
+ * @param {string[]} hrefs
+ * @param {string[]} roots
+ */
+export function localSheetFaces(hrefs, roots) {
+  const faces = []
+  for (const href of hrefs) {
+    if (!/^file:/i.test(href)) continue
+    let file
+    try { file = insideRoots(fileURLToPath(href.replace(/[?#].*$/, '')), roots, LIMITS.rawBytes) } catch { file = null }
+    if (!file) continue
+    const text = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    for (const f of fontFaces(text)) {
+      const src = f.src.flatMap((u) => { try { return [/^data:/i.test(u) ? u : new URL(u, href).href] } catch { return [] } })
+      faces.push({ family: f.family, src })
+    }
+  }
+  return faces
+}
 
 const slug = (s) => s.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 80) || 'page'
 
@@ -102,6 +133,7 @@ export async function runDom(opts) {
   const { chromium } = await loadPlaywright()
   const browser = await chromium.launch({ headless: true })
   const groups = [], errors = []
+  const aliasCache = new Map()
   const userAgent = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36 slop-verifier/${version}`
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true })
   try {
@@ -121,6 +153,16 @@ export async function runDom(opts) {
       try {
         for (const href of pages) {
           const page = await context.newPage()
+          // Font files the page loads over the network, kept for the @font-face alias check; only on
+          // the first viewport of each page, bounded in count and size.
+          const firstVisit = !aliasCache.has(href)
+          const fontBodies = new Map(), pending = []
+          if (firstVisit) {
+            page.on('response', (res) => {
+              if (res.request().resourceType() !== 'font' || pending.length >= 40 || Number(res.headers()['content-length'] ?? 0) > FONT_LIMITS.fontBytes) return
+              pending.push(res.body().then((b) => { if (b.length <= FONT_LIMITS.fontBytes) fontBodies.set(res.url(), b) }, () => {}))
+            })
+          }
           try {
             if (target.kind === 'stdin') await page.setContent(target.html ?? '', { waitUntil: 'load', timeout })
             else {
@@ -128,8 +170,15 @@ export async function runDom(opts) {
               if (target.kind === 'url' && (!response || response.status() >= 400)) throw new Error(`HTTP ${response?.status()} for ${href}`)
             }
             await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]))
-            const raw = await page.evaluate(collect, { ...baseArgs, exceptions: pageExceptions(href) })
-            const f = fontHits(raw.fonts, matcher, new Set(fontRules), exceptions)
+            const raw = await page.evaluate(collect, { ...baseArgs, exceptions: pageExceptions(href), faces: firstVisit })
+            if (firstVisit) {
+              await Promise.all(pending)
+              const baseDir = target.kind === 'file' ? path.dirname(path.resolve(target.value)) : undefined
+              const roots = baseDir ? [realRoot(baseDir)] : []
+              const faces = [...(raw.faces ?? []), ...localSheetFaces(raw.unreadSheets ?? [], roots)]
+              aliasCache.set(href, resolveAliases(faces, matcher, { bodies: fontBodies, baseDir, roots }))
+            }
+            const f = fontHits(raw.fonts, matcher, new Set(fontRules), exceptions, aliasCache.get(href))
             let screenshot
             if (screenshotDir) {
               screenshot = path.join(screenshotDir, `${slug(target.kind === 'stdin' ? 'stdin' : href)}-${vp.name}.jpg`)
