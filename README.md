@@ -108,7 +108,9 @@ Three kinds of detection:
 - **source** (no browser): font declarations, Google Fonts links, `next/font/google` and
   `@fontsource` imports, gradient stops and colour tokens (hex, `rgb()`, `oklch()`, `oklab()`),
   Tailwind utilities, `backdrop-filter`, reveal hooks.
-  Every hit has `file:line`. Fast enough for pre-commit.
+  Every hit has `file:line`. Fast enough for pre-commit. Files over 2 MB are skipped, measured after
+  base64 `data:` URL payloads are cut out (nothing over 20 MB is read), so a single-file export with
+  embedded fonts and images is still scanned.
 - **visual** (planned): rules on screenshots. The runner interface exists so the report schema will
   not change.
 
