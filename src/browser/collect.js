@@ -6,7 +6,7 @@
  * banlist logic lives in one place (src/fonts.js).
  *
  * @param {{ rules: Record<string, Record<string, any>>, max: number, ignoreSelectors: string[],
- *   exceptions?: Array<{ index: number, rule: string, selector: string }> }} args
+ *   exceptions?: Array<{ index: number, rule: string, selector: string }>, faces?: boolean }} args
  */
 export function collect(args) {
   const P = args.rules
@@ -180,6 +180,36 @@ export function collect(args) {
     let loaded = true
     try { if (!generic && document.fonts) loaded = document.fonts.check(`${f.weight || 400} 16px "${f.family.replace(/"/g, '')}"`, (P['font-not-loaded'] || {}).sample || 'a') } catch { loaded = true }
     fontList.push({ family: f.family, heading: f.heading, inMain: f.inMain, elements: f.elements, loaded, variants: Object.values(f.variants) })
+  }
+
+  // @font-face rules (family + absolute src URLs), so Node can read the real family from the font
+  // file when the declared name is an alias ("Garden" → Cormorant Garamond). Embedded data: URLs are
+  // passed whole up to a size budget. Cross-origin sheets (every linked sheet of a file:// page) are
+  // unreadable here; their URLs go back to Node, which reads local ones from disk.
+  const faces = [], unreadSheets = []
+  if (args.faces) {
+    let budget = 40e6
+    const walkRules = (rules, base, depth) => {
+      for (const rule of rules) {
+        if (faces.length >= 200) return
+        if (rule instanceof CSSFontFaceRule) {
+          const family = rule.style.getPropertyValue('font-family').trim().replace(/^["']|["']$/g, '')
+          const src = []
+          for (const m of rule.style.getPropertyValue('src').matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/g)) {
+            let u = m[2]
+            if (/^data:/i.test(u)) { if (u.length > Math.min(budget, 14e6)) continue; budget -= u.length } else { try { u = new URL(u, base).href } catch { continue } }
+            if (src.length < 8) src.push(u)
+          }
+          if (family && src.length) faces.push({ family, src })
+        } else if (/** @type {any} */ (rule).styleSheet && depth < 4) {
+          const sheet = /** @type {any} */ (rule).styleSheet
+          try { walkRules(sheet.cssRules, sheet.href || base, depth + 1) } catch { /* cross-origin */ }
+        } else if (/** @type {any} */ (rule).cssRules && depth < 8) walkRules(/** @type {any} */ (rule).cssRules, base, depth + 1)
+      }
+    }
+    for (const sheet of document.styleSheets) {
+      try { walkRules(sheet.cssRules, sheet.href || document.baseURI, 0) } catch { if (sheet.href && unreadSheets.length < 20) unreadSheets.push(sheet.href) }
+    }
   }
 
   // Emoji_Presentation (or a pictograph forced to emoji with VS16) only: the wider Extended_Pictographic
@@ -435,5 +465,5 @@ export function collect(args) {
   if (on('fade-up-everywhere') && reveal >= (P['fade-up-everywhere'].minCount ?? 8)) add('fade-up-everywhere', document.body, `${reveal} elements with reveal/fade-up hooks`)
   if (on('neon-glow') && glows.length >= (P['neon-glow'].minCount ?? 3)) add('neon-glow', glows[0], `${glows.length} elements with saturated glow shadows`)
 
-  return { hits, fonts: fontList, ignored }
+  return { hits, fonts: fontList, faces, unreadSheets, ignored }
 }

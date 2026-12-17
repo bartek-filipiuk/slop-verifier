@@ -103,11 +103,12 @@ Three kinds of detection:
 
 - **dom** (Playwright): computed styles, geometry and text. Fonts are read from
   `getComputedStyle().fontFamily` and `document.fonts`, not from class names, so renaming a class
-  changes nothing. Colours in any CSS syntax (`oklch()` from Tailwind v4 and shadcn, `oklab()`,
+  changes nothing. Renaming the font does not help either: an `@font-face` alias is resolved to the
+  family stored in the font file (see Fonts below). Colours in any CSS syntax (`oklch()` from Tailwind v4 and shadcn, `oklab()`,
   `lab()`, `color()`, `color-mix()`) are converted to sRGB before the colour rules compare them.
 - **source** (no browser): font declarations, Google Fonts links, `next/font/google` and
-  `@fontsource` imports, gradient stops and colour tokens (hex, `rgb()`, `oklch()`, `oklab()`),
-  Tailwind utilities, `backdrop-filter`, reveal hooks.
+  `@fontsource` imports, `@font-face` aliases, gradient stops and colour tokens (hex, `rgb()`,
+  `oklch()`, `oklab()`), Tailwind utilities, `backdrop-filter`, reveal hooks.
   Every hit has `file:line`. Fast enough for pre-commit. Files over 2 MB are skipped, measured after
   base64 `data:` URL payloads are cut out (nothing over 20 MB is read), so a single-file export with
   embedded fonts and images is still scanned.
@@ -119,7 +120,11 @@ banlist (31 families: AI signatures such as Inter, Space Grotesk, Geist, Instrum
 staples such as Poppins, Montserrat, Playfair Display), a grey list (the usual "distinctive"
 recommendations such as Bricolage Grotesque, Satoshi, JetBrains Mono, Inter Tight) and system faces.
 Matching is by whole family name after normalisation, so *Inter Tight* is not *Inter* and *Geist
-Mono* is not *Geist*. The banlist is an opinion about **overuse in generated pages**, not about the
+Mono* is not *Geist*. An `@font-face` alias (`font-family: "Garden"`) is checked against the family
+stored in the font file: the OpenType `name` table of an embedded `data:` URL, a local file next to
+the source, or the font response the browser loaded (TTF, OTF, WOFF, WOFF2), and otherwise the font
+URL (Google Fonts gstatic slug, fontsource or plain file name such as `SpaceGrotesk-Bold.woff2`). The
+evidence shows both names: `Garden → Cormorant Garamond (from embedded font name table)`. The banlist is an opinion about **overuse in generated pages**, not about the
 quality of these typefaces. It ages: it states the month it reflects, and new patterns enter as P3
 first.
 
@@ -288,9 +293,11 @@ A rounded phone or e-mail button in the header bar is not an eyebrow pill. Phone
 postcodes are not treated as stats, and a section with a source or date marker
 (`źródło`, `wg`, `stan na`, `source`, `as of`, `Google`, a year) is skipped by `unsourced-stat`.
 
-**It fires on a font I load from my own files under a brand name.** Detection uses family names, so
-`@font-face { font-family: "Brand"; src: url(inter.woff2) }` is not caught. Comparing font files'
-name tables is planned; today this is a documented limitation.
+**It fires on a font I load from my own files under a brand name.** That is on purpose:
+`@font-face { font-family: "Brand"; src: url(inter.woff2) }` is still Inter, and the evidence says so
+(`Brand → Inter (from name table of inter.woff2)`). If the brand really licenses that face, record an
+exception with the reason. Fonts in cross-origin stylesheets the scan cannot read, and remote files
+whose name gives nothing away, are not resolved.
 
 **Something is plainly wrong.** Check [docs/false-positives.md](docs/false-positives.md), then open an
 issue with the rule id, a minimal snippet or URL and the evidence line from `report.json`.
@@ -340,8 +347,9 @@ with Manus AI; the rubric text here is our own.
 
 ## License
 
-[MIT](LICENSE) © Bartek Filipiuk. The banlist names typefaces and links to their sources; no font
-files are distributed.
+[MIT](LICENSE) © Bartek Filipiuk. The banlist names typefaces and links to their sources; the npm
+package ships no font files. The tests use two small SIL OFL 1.1 subsets (Manrope, DM Serif Display),
+with their licences in [tests/fixtures/fonts](tests/fixtures/fonts).
 
 ---
 

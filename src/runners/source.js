@@ -1,11 +1,13 @@
 /**
  * Source runner: reads CSS/HTML/JS/TS/Vue/Svelte/Astro text without a browser. Weak on indirection
  * (`--font: var(--x)`), so it only looks at font declarations, Google Fonts links, next/font and
- * @fontsource imports, gradient stops, Tailwind utilities, backdrop-filter and reveal hooks.
- * Every hit carries file:line.
+ * @fontsource imports, @font-face aliases, gradient stops, Tailwind utilities, backdrop-filter and
+ * reveal hooks. Every hit carries file:line.
  */
+import { realpathSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { aliasEvidence, FONT_LIMITS, resolveAliases } from '../fontfiles.js'
 import { firstFamily } from '../fonts.js'
 
 export const SOURCE_EXT = /\.(css|scss|html|htm|tsx|jsx|js|mjs|ts|vue|svelte|astro)$/i
@@ -84,6 +86,47 @@ const blankComments = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g
  * @param {string} text
  */
 export const stripDataUrls = (text) => text.replace(/(\bdata:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[^;,\s"')]*)*;base64,)([A-Za-z0-9+/=\r\n]{64,})/gi, (_, head, payload) => `${head}…${payload.replace(/[^\n]/g, '')}`)
+
+const FACE_RE = /@font-face\s*\{([^{}]*)\}/gi
+
+/**
+ * @font-face rules of one file, with their line numbers. Run on the full text, before the data: URL
+ * payloads are cut out.
+ * @param {string} text comments already blanked
+ * @returns {Array<{ family: string, src: string[], line: number }>}
+ */
+export function fontFaces(text) {
+  const out = []
+  let line = 1, last = 0
+  for (const m of text.matchAll(FACE_RE)) {
+    for (let i = last; i < m.index; i++) if (text.charCodeAt(i) === 10) line++
+    last = m.index
+    const family = firstFamily(/font-family\s*:\s*([^;]+)/i.exec(m[1])?.[1] ?? '')
+    const src = [...m[1].matchAll(/url\(\s*(["']?)([^"')]*?)\1\s*\)/gi)].map((u) => u[2].trim()).filter(Boolean).slice(0, 8)
+    if (family && src.length) out.push({ family, src, line })
+    if (out.length >= 200) break
+  }
+  return out
+}
+
+/**
+ * Prepares one file for scanning: comments blanked, @font-face aliases resolved (data: URLs and
+ * local font files next to the source), data: payloads cut out.
+ * @param {string} raw
+ * @param {{ fonts: ReturnType<import('../fonts.js').createMatcher>, abs?: string, roots?: string[] }} ctx
+ */
+export function prepareSource(raw, { fonts, abs, roots = [] }) {
+  const blanked = blankComments(raw)
+  const aliases = []
+  if (/@font-face/i.test(blanked)) {
+    const budget = { left: FONT_LIMITS.resolvePerScan }
+    for (const face of fontFaces(blanked)) {
+      const found = resolveAliases([face], fonts, { baseDir: abs ? path.dirname(abs) : undefined, roots, budget })
+      for (const a of found.values()) aliases.push({ ...a, line: face.line })
+    }
+  }
+  return { content: stripDataUrls(blanked), aliases }
+}
 
 const hexToRgb = (hex) => {
   const h = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
@@ -168,7 +211,8 @@ function fontMentions(content) {
 
 /**
  * Runs the source rules over in-memory files.
- * @param {Array<{ file: string, content: string }>} files file = display path (relative)
+ * @param {Array<{ file: string, content: string, aliases?: Array<{ alias: string, real: string, via: string, cls: string, line: number }> }>} files
+ *   file = display path (relative); content = raw text, or prepared text plus aliases from prepareSource()
  * @param {{ rules: import('../ruleset.js').EffectiveRule[], fonts: ReturnType<import('../fonts.js').createMatcher> }} ctx
  * @returns {Array<{ rule: string, file: string, line: number, actual: string }>}
  */
@@ -176,14 +220,15 @@ export function scanSource(files, { rules, fonts }) {
   const enabled = new Map(rules.filter((r) => r.enabled && r.kind.includes('source')).map((r) => [r.id, r]))
   const hits = []
   const purple = enabled.get('purple-gradient')?.params ?? {}
-  for (const { file, content: raw } of files) {
-    const content = stripDataUrls(blankComments(raw))
+  for (const input of files) {
+    const { file } = input
+    const { content, aliases } = input.aliases ? { content: input.content, aliases: input.aliases } : prepareSource(input.content, { fonts })
     const lineStarts = [0]
     for (let i = 0; i < content.length; i++) if (content[i] === '\n') lineStarts.push(i + 1)
     const lineOf = (index) => { let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= index) lo = mid; else hi = mid - 1 } return lo + 1 }
     const seen = new Set()
-    const push = (rule, index, actual) => {
-      const line = lineOf(index), key = `${rule}|${line}|${actual}`
+    const push = (rule, index, actual, line = lineOf(index)) => {
+      const key = `${rule}|${line}|${actual}`
       if (seen.has(key)) return
       seen.add(key)
       hits.push({ rule, file, line, actual: String(actual).replace(/\s+/g, ' ').trim().slice(0, 200) })
@@ -194,6 +239,10 @@ export function scanSource(files, { rules, fonts }) {
         const cls = fonts.classify(family)
         if (cls === 'banned' && enabled.has('banned-font')) push('banned-font', index, `${actual} → "${family}"`)
         else if (cls === 'grey' && enabled.has('grey-font')) push('grey-font', index, `${actual} → "${family}"`)
+      }
+      for (const a of aliases) {
+        const rule = a.cls === 'banned' ? 'banned-font' : 'grey-font'
+        if (enabled.has(rule)) push(rule, 0, `@font-face ${aliasEvidence(a)}`, a.line)
       }
     }
 
@@ -247,10 +296,14 @@ export function scanSource(files, { rules, fonts }) {
 export async function runSource(entries, ctx) {
   const root = ctx.root ?? process.cwd()
   const all = new Map()
+  const roots = []
   let skipped = 0
   for (const entry of entries) {
     const abs = path.resolve(root, entry)
-    const res = await walk(abs, { ignore: ctx.ignore, root: (await stat(abs)).isDirectory() ? abs : path.dirname(abs) })
+    const entryRoot = (await stat(abs)).isDirectory() ? abs : path.dirname(abs)
+    // Local font files referenced by @font-face are read only from inside the scanned entries.
+    try { roots.push(realpathSync(entryRoot)) } catch { roots.push(entryRoot) }
+    const res = await walk(abs, { ignore: ctx.ignore, root: entryRoot })
     // Paths are shown relative to cwd (what code scanning expects); outside cwd, relative to the
     // scanned entry's parent, so reports never carry absolute home-directory paths.
     for (const file of res.files) {
@@ -261,12 +314,12 @@ export async function runSource(entries, ctx) {
     skipped += res.skipped
   }
   // One file at a time: the raw text (up to LIMITS.rawBytes) is dropped once its data: payloads are
-  // cut out, so memory stays bounded by the stripped sizes.
+  // cut out, so memory stays bounded by the prepared sizes.
   const files = []
   for (const [file, rel] of all) {
-    const content = stripDataUrls(await readFile(file, 'utf8'))
-    if (Buffer.byteLength(content) > LIMITS.bytes) skipped++
-    else files.push({ file: rel, content })
+    const prepared = prepareSource(await readFile(file, 'utf8'), { fonts: ctx.fonts, abs: file, roots })
+    if (Buffer.byteLength(prepared.content) > LIMITS.bytes) skipped++
+    else files.push({ file: rel, ...prepared })
   }
   return { hits: scanSource(files, ctx), files: files.length, skipped }
 }
