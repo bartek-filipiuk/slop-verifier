@@ -282,7 +282,8 @@ uses other markup, use `data-slop-ignore="glassmorphism"` on it or an exception 
 consider reporting it.
 
 **Polish copy with dashes, phone numbers in large type, "wg Google, 2026".** Dashes have no rule.
-Phone numbers and postcodes are not treated as stats, and a section with a source or date marker
+A rounded phone or e-mail button in the header bar is not an eyebrow pill. Phone numbers and
+postcodes are not treated as stats, and a section with a source or date marker
 (`źródło`, `wg`, `stan na`, `source`, `as of`, `Google`, a year) is skipped by `unsourced-stat`.
 
 **It fires on a font I load from my own files under a brand name.** Detection uses family names, so

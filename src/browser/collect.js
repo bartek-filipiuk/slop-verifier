@@ -269,6 +269,10 @@ export function collect(args) {
     const hr = h1.getBoundingClientRect()
     for (const el of document.body.querySelectorAll('span,div,p,a,small,strong,em,b')) {
       if (el.contains(h1) || h1.contains(el) || !visible(el)) continue
+      // Site chrome above the hero (a phone or e-mail button in the header bar) is not an eyebrow,
+      // unless the H1 itself sits in that header. Contact links are never eyebrows.
+      const chrome = el.closest('header, nav, [role=banner]')
+      if ((chrome && !chrome.contains(h1)) || el.closest('a[href^="tel:" i], a[href^="mailto:" i]')) continue
       const r = el.getBoundingClientRect(), t = text(el)
       if (!t || r.height < (e.minHeight ?? 16) || r.height > (e.maxHeight ?? 56) || r.width < 40 || r.width > 600 || t.split(' ').length > (e.maxWords ?? 6)) continue
       if (r.bottom > hr.top + 2 || hr.top - r.bottom > (e.maxGap ?? 220) || r.right < hr.left || r.left > hr.right) continue

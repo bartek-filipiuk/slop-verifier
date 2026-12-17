@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><title>Header contact pills</title><style>
+body { margin: 0; font-family: Georgia, serif; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; }
+nav { display: flex; gap: 12px; }
+.pill { display: inline-block; padding: 14px 24px; border-radius: 99px; background: #1f3d2b; color: #fff; text-decoration: none; }
+.hero { padding: 24px 32px; }
+h1 { font-size: 56px; margin: 0; }
+</style></head><body>
+<!-- A phone button in the header bar, a booking pill in the nav, an e-mail pill in the hero:
+     site chrome and contact links, not "New" badges above the headline. -->
+<header><a href="/">Ogród</a><a class="pill" href="tel:+48512345678">512 345 678</a></header>
+<nav><a class="pill" href="#rezerwacja">Rezerwacja</a></nav>
+<main><section class="hero"><a class="pill" href="mailto:biuro@example.com">biuro@example.com</a><h1>Ogród, w którym chce się być.</h1><p>Projekty i pielęgnacja ogrodów pod Wrocławiem.</p></section></main>
+</body></html>

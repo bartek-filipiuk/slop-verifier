@@ -145,3 +145,16 @@ test('emoji-guard.html: arrows, black stars, inline or trailing emoji in text, Â
   const emoji = domOnly(report, 'emoji-icon').map((e) => e.actual)
   assert.deepEqual(emoji.filter((a) => !a.includes('"â­"')), [], 'only the rating-star spans themselves count as emoji icons')
 })
+
+test('eyebrow-chrome.html: a phone pill in the header, a nav pill and an e-mail pill are not eyebrows', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('eyebrow-chrome.html')
+  assert.deepEqual(report.findings.filter((f) => f.rule === 'eyebrow-pill').flatMap((f) => f.evidence.map((e) => `${e.selector} ${e.actual}`)), [])
+})
+
+test('eyebrow-hero-header.html: a pill above the H1 still counts when the hero is the header', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('eyebrow-hero-header.html')
+  const ev = domOnly(report, 'eyebrow-pill')
+  assert.equal(ev.length, 1)
+  assert.match(ev[0].selector, /span$/)
+  assert.match(ev[0].actual, /"Now in beta"/)
+})

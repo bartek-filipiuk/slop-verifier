@@ -249,7 +249,8 @@ rules:
     fix: Remove it; put real information (opening hours, price, address) next to the call to action or in the header.
     detect: >-
       A filled or bordered element 16-56px high, at most 6 words, with radius of at least half its
-      height, ending at most 220px above the H1 and overlapping it horizontally.
+      height, ending at most 220px above the H1 and overlapping it horizontally. Skipped: tel: and
+      mailto: links, and anything in a header, nav or [role=banner] that does not also hold the H1.
     sources: [IMP, KRB, ADC]
     params: { minHeight: 16, maxHeight: 56, maxWords: 6, maxGap: 220 }
     implementation: { dom: "collect#eyebrow-pill" }
