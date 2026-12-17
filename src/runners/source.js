@@ -10,7 +10,12 @@ import { firstFamily } from '../fonts.js'
 
 export const SOURCE_EXT = /\.(css|scss|html|htm|tsx|jsx|js|mjs|ts|vue|svelte|astro)$/i
 const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', '.git', '.svelte-kit', '.astro', '.nuxt', '.output', 'coverage'])
-export const LIMITS = { files: 4000, bytes: 2_000_000 }
+/**
+ * files: per scan. bytes: per file, measured after base64 data: URL payloads are cut out, so a
+ * single-file export with embedded fonts and images is still scanned. rawBytes: hard cap on what is
+ * read from disk at all.
+ */
+export const LIMITS = { files: 4000, bytes: 2_000_000, rawBytes: 20_000_000 }
 
 /** Minimal glob → RegExp (`**`, `*`, `?`), matched against POSIX paths relative to the scan root. */
 export function globToRegExp(glob) {
@@ -44,7 +49,7 @@ export async function walk(entry, { ignore = [], root = entry } = {}) {
       if (SKIP_DIRS.has(path.basename(p)) && p !== root) return
       for (const name of (await readdir(p)).sort()) await visit(path.join(p, name))
     } else if (SOURCE_EXT.test(p)) {
-      if (s.size > LIMITS.bytes) skipped++
+      if (s.size > LIMITS.rawBytes) skipped++
       else files.push(p)
     }
   }
@@ -72,6 +77,13 @@ export function chromeContext(content, index) {
 
 /** Blanks block comments but keeps newlines, so line numbers stay right. */
 const blankComments = (text) => text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+
+/**
+ * Cuts base64 data: URL payloads (embedded fonts, images) down to a placeholder. Newlines inside a
+ * wrapped payload are kept, so line numbers stay right.
+ * @param {string} text
+ */
+export const stripDataUrls = (text) => text.replace(/(\bdata:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[^;,\s"')]*)*;base64,)([A-Za-z0-9+/=\r\n]{64,})/gi, (_, head, payload) => `${head}…${payload.replace(/[^\n]/g, '')}`)
 
 const hexToRgb = (hex) => {
   const h = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
@@ -165,7 +177,7 @@ export function scanSource(files, { rules, fonts }) {
   const hits = []
   const purple = enabled.get('purple-gradient')?.params ?? {}
   for (const { file, content: raw } of files) {
-    const content = blankComments(raw)
+    const content = stripDataUrls(blankComments(raw))
     const lineStarts = [0]
     for (let i = 0; i < content.length; i++) if (content[i] === '\n') lineStarts.push(i + 1)
     const lineOf = (index) => { let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= index) lo = mid; else hi = mid - 1 } return lo + 1 }
@@ -248,6 +260,13 @@ export async function runSource(entries, ctx) {
     }
     skipped += res.skipped
   }
-  const files = await Promise.all([...all].map(async ([file, rel]) => ({ file: rel, content: await readFile(file, 'utf8') })))
+  // One file at a time: the raw text (up to LIMITS.rawBytes) is dropped once its data: payloads are
+  // cut out, so memory stays bounded by the stripped sizes.
+  const files = []
+  for (const [file, rel] of all) {
+    const content = stripDataUrls(await readFile(file, 'utf8'))
+    if (Buffer.byteLength(content) > LIMITS.bytes) skipped++
+    else files.push({ file: rel, content })
+  }
   return { hits: scanSource(files, ctx), files: files.length, skipped }
 }

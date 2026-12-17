@@ -12,7 +12,7 @@ import { createMatcher, loadBanlist } from './fonts.js'
 import { NAME, NOTICE, VERSION } from './meta.js'
 import { runDom, VIEWPORTS } from './runners/dom.js'
 import { runHtml } from './runners/html.js'
-import { runSource } from './runners/source.js'
+import { LIMITS, runSource } from './runners/source.js'
 import { assertValid } from './schema.js'
 
 export { loadConfig, resolveOptions, findConfig } from './config.js'
@@ -73,7 +73,7 @@ export async function verify(opts = {}) {
 
   const { findings, exceptions } = buildFindings({ rules: options.rules, domGroups: dom.groups, sourceHits: source.hits, exceptions: options.exceptions })
   const summary = summarize(findings, options.failOn)
-  const errors = [...dom.errors, ...(source.skipped ? [`${source.skipped} files skipped (over ${4000} files or 2 MB per file)`] : [])]
+  const errors = [...dom.errors, ...(source.skipped ? [`${source.skipped} files skipped (over ${LIMITS.files} files, or over ${LIMITS.bytes / 1e6} MB per file without data: URL payloads, or ${LIMITS.rawBytes / 1e6} MB raw)`] : [])]
   const report = {
     schemaVersion: 1,
     tool: { name: NAME, version: VERSION, rulesetVersion: options.rulesetVersion, banlistVersion: banlist.version },

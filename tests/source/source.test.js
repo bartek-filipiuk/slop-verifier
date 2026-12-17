@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { resolveOptions } from '../../src/config.js'
 import { buildFindings } from '../../src/findings.js'
 import { createMatcher, loadBanlist } from '../../src/fonts.js'
-import { chromeContext, googleFontFamilies, globToRegExp, parseColor, runSource, scanSource } from '../../src/runners/source.js'
+import { chromeContext, googleFontFamilies, globToRegExp, LIMITS, parseColor, runSource, scanSource, stripDataUrls } from '../../src/runners/source.js'
 import { fixture } from '../helpers.js'
 
 const opts = resolveOptions()
@@ -127,4 +129,26 @@ test('Polish cliché stems: inflected forms match, negations and literal tailori
   const hit = (t) => patterns.some((re) => re.test(t))
   for (const t of ['Najwyższa jakość', 'meble najwyższej jakości', 'Indywidualnego podejścia', 'Kompleksową obsługę', 'rozwiązania szyte na miarę', 'Szeroki wachlarz usług', 'spełnimy nawet najbardziej wygórowane oczekiwania', 'bezkonkurencyjne ceny']) assert.ok(hit(t), t)
   for (const t of ['nieprofesjonalną obsługę', 'niespełnione oczekiwania', 'zeszyt na miarę', 'Garnitur szyty na miarę w 3 tygodnie', 'Zasłony szyte na miarę', 'z niezaufanym partnerem']) assert.ok(!hit(t), t)
+})
+
+test('single-file export over 2 MB: data: payloads do not count, line numbers stay right, raw cap holds', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'slop-export-'))
+  const img = 'QUJD'.repeat(400_000)
+  writeFileSync(path.join(dir, 'export.html'), [
+    '<!doctype html><html><head><style>',
+    `.hero { background: url(data:image/webp;base64,${img}); }`,
+    `.logo { background: url("data:image/png;base64,${img.slice(0, 700_000)}`,
+    `${img.slice(0, 700_000)}"); }`,
+    'body { font-family: "Space Grotesk", sans-serif; }',
+    '</style></head><body></body></html>',
+  ].join('\n'))
+  const { hits, files, skipped } = await runSource([path.join(dir, 'export.html')], { ...ctx, root: dir })
+  assert.deepEqual({ files, skipped }, { files: 1, skipped: 0 })
+  assert.deepEqual(hits.filter((h) => h.rule === 'banned-font').map((h) => h.line), [5])
+  assert.equal(stripDataUrls('a\nurl(data:image/png;base64,' + 'A'.repeat(70) + '\n' + 'B'.repeat(70) + ')\nb').split('\n').length, 4)
+  // Text that is big without data: URLs is still skipped, and so is anything over the raw cap.
+  writeFileSync(path.join(dir, 'big.css'), `.a { color: red; }\n`.repeat(Math.ceil(LIMITS.bytes / 18) + 10))
+  writeFileSync(path.join(dir, 'huge.html'), `<img src="data:image/png;base64,${'A'.repeat(LIMITS.rawBytes + 10)}">`)
+  const big = await runSource([path.join(dir, 'big.css'), path.join(dir, 'huge.html')], { ...ctx, root: dir })
+  assert.deepEqual({ files: big.files, skipped: big.skipped }, { files: 0, skipped: 2 })
 })
