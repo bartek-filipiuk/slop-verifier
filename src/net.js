@@ -58,7 +58,8 @@ export function isPrivateAddress(ip) {
   }
   if (v === 6) {
     const x = ip.toLowerCase()
-    if (x === '::' || x === '::1') return true
+    const g = ipv6Groups(x)
+    if (x === '::' || x === '::1' || (g && g.slice(0, 7).every((n) => n === 0) && g[7] <= 1)) return true
     // The URL parser writes mapped addresses in hex (::ffff:7f00:1); 6to4, NAT64, SIIT and
     // IPv4-compatible addresses carry an IPv4 address too: check the address they carry.
     const carried = embeddedIPv4(x)
