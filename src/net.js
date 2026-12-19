@@ -19,6 +19,13 @@ export function isPrivateAddress(ip) {
     if (x === '::' || x === '::1') return true
     const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x)
     if (mapped) return isPrivateAddress(mapped[1])
+    // The WHATWG URL parser writes mapped addresses in hex (::ffff:7f00:1), and 6to4 (2002::/16)
+    // and NAT64 (64:ff9b::/96) carry an IPv4 address too: check the address they carry.
+    const embedded = /^(?:::ffff:|(?:0{1,4}:){5}ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(x) ?? /^2002:([0-9a-f]{1,4}):([0-9a-f]{1,4})(?::|$)/.exec(x)
+    if (embedded) {
+      const [hi, lo] = [parseInt(embedded[1], 16), parseInt(embedded[2], 16)]
+      return isPrivateAddress(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`)
+    }
     return /^(fc|fd|fe[89ab]|ff)/.test(x) || x.startsWith('64:ff9b:') || x.startsWith('2001:db8')
   }
   return true
