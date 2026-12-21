@@ -3,8 +3,8 @@
   "tool": {
     "name": "slop-verifier",
     "version": "<version>",
-    "rulesetVersion": "2026.09",
-    "banlistVersion": "2026.09"
+    "rulesetVersion": "2026.12",
+    "banlistVersion": "2026.12"
   },
   "generatedAt": "<date>",
   "notice": "This report is a signal for review, not a verdict. No finding does not mean good design, and a finding does not mean the page was made by AI.",
@@ -27,7 +27,7 @@
   },
   "summary": {
     "P1": 1,
-    "P2": 4,
+    "P2": 5,
     "P3": 2,
     "accepted": 0,
     "exitCode": 2
@@ -39,35 +39,17 @@
       "title": "Typeface from the banlist",
       "severity": "P1",
       "confidence": "high",
-      "why": "The strongest single tell of generated pages and free templates: models converge on the same handful of families (Inter, Space Grotesk, Geist, Playfair Display...). The banlist is an opinion about overuse in generated pages, not about the quality of the typefaces.",
-      "fix": "Pick a pair that fits the business (material, era, tone) and is not on the list. System faces belong only in the fallback part of the stack. If the brand really owns this face, record an exception with the brandbook reference.",
-      "detect": "DOM: the first computed font-family of any element with its own text is on the banlist. Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports. Both: an @font-face alias (\"Garden\") whose font file is a listed family, read from the font's name table (embedded data: URL, local file, or the response the browser loaded), final when any src can be read; otherwise from a Google Fonts slug, fontsource package or font file name in which the family is followed only by style, weight, subset, axis or version words.",
+      "why": "The strongest single tell of generated pages: models converge on the same handful of families (Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces). The banlist is an opinion about overuse in generated pages, not about the quality of the typefaces.",
+      "fix": "Pick a pair that fits the business (material, era, tone) and is not on the list. System faces belong only in the fallback part of the stack. If the brand already uses this face, keep it and record an exception with the reason.",
+      "detect": "DOM: the first computed font-family of elements with their own text is on the banlist, and the page leans on it: used in an h1, or in at least `minShare` of the text elements or `minHeadingShare` of the h1-h3 headings (one cookie-banner button does not count). Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports. Both: an @font-face alias (\"Garden\") whose font file is a listed family, read from the font's name table (embedded data: URL, local file, or the response the browser loaded), final when any src can be read; otherwise from a Google Fonts slug, fontsource package or font file name in which the family is followed only by style, weight, subset, axis or version words.",
       "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/banned-font.md",
       "status": "open",
       "evidence": [
         {
           "via": "source",
-          "file": "tests/fixtures/source/slop/index.html",
-          "line": 4,
-          "actual": "Google Fonts: Playfair Display → \"Playfair Display\""
-        },
-        {
-          "via": "source",
           "file": "tests/fixtures/source/slop/page.tsx",
           "line": 1,
           "actual": "next/font/google import Inter → \"Inter\""
-        },
-        {
-          "via": "source",
-          "file": "tests/fixtures/source/slop/page.tsx",
-          "line": 2,
-          "actual": "'@fontsource/poppins → \"poppins\""
-        },
-        {
-          "via": "source",
-          "file": "tests/fixtures/source/slop/tailwind.config.js",
-          "line": 5,
-          "actual": "sans: ['Montserrat' → \"Montserrat\""
         },
         {
           "via": "source",
@@ -82,7 +64,7 @@
           "actual": "font-family: \"Space Grotesk\", sans-serif → \"Space Grotesk\""
         }
       ],
-      "evidenceTotal": 6
+      "evidenceTotal": 3
     },
     {
       "id": "SV-69bce842",
@@ -125,7 +107,7 @@
       "confidence": "medium",
       "why": "Translucent blurred panels spread far beyond the contexts where they made sense.",
       "fix": "Opaque surfaces with a border or one shadow level. A blurred sticky header is fine and is not flagged.",
-      "detect": "backdrop-filter: blur() with a background alpha below 0.9 on an element narrower than 85% of the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM and source).",
+      "detect": "backdrop-filter: blur() with a background alpha below 0.9 on an element of at least 160x80px (a panel, not a button) and narrower than 85% of the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM and source).",
       "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/glassmorphism.md",
       "status": "open",
       "evidence": [
@@ -179,7 +161,7 @@
       "confidence": "medium",
       "why": "\"Purple gradient on white\" is the most recognised default of generated pages; it comes from the training data, not from the brand.",
       "fix": "Use a flat surface or a photo from the brand's world; a gradient only between two documented brand tones.",
-      "detect": "A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35), with any computed colour syntax (rgb, oklch, oklab, lab, color(), color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in *-gradient() and Tailwind from-/to- utilities.",
+      "detect": "A background gradient with at least two stops in the OKLCH hue range (default 270-325 degrees, HSL saturation above 0.35; pure blue sits at 264 and does not count), with any computed colour syntax (rgb, oklch, oklab, lab, color(), color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in *-gradient() and Tailwind from-/to- utilities.",
       "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/purple-gradient.md",
       "status": "open",
       "evidence": [
@@ -200,6 +182,39 @@
           "file": "tests/fixtures/source/slop/theme.css",
           "line": 10,
           "actual": "linear-gradient(90deg, #4f46e5, #a855f7)"
+        }
+      ],
+      "evidenceTotal": 3
+    },
+    {
+      "id": "SV-0b401e20",
+      "rule": "template-font",
+      "title": "Template-staple typeface",
+      "severity": "P2",
+      "confidence": "medium",
+      "why": "Faces of free templates and site builders (Poppins, Montserrat, Open Sans, Playfair Display...). Generated pages reach for them too, but so do many real brands, so this is a question and not a block.",
+      "fix": "On a new page pick a face that fits the business. On an existing brand keep it and record an exception with the reason.",
+      "detect": "Same as banned-font, against the template list.",
+      "docs": "https://github.com/bartek-filipiuk/slop-verifier/blob/main/docs/rules/template-font.md",
+      "status": "open",
+      "evidence": [
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/index.html",
+          "line": 4,
+          "actual": "Google Fonts: Playfair Display → \"Playfair Display\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/page.tsx",
+          "line": 2,
+          "actual": "'@fontsource/poppins → \"poppins\""
+        },
+        {
+          "via": "source",
+          "file": "tests/fixtures/source/slop/tailwind.config.js",
+          "line": 5,
+          "actual": "sans: ['Montserrat' → \"Montserrat\""
         }
       ],
       "evidenceTotal": 3

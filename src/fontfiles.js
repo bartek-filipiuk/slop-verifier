@@ -284,12 +284,12 @@ const STYLE_WORDS = /\s+(thin|hairline|extra ?light|ultra ?light|light|regular|b
  * ExtraBold" in a legacy nameID 1). Returns the listed spelling.
  * @param {string} name
  * @param {ReturnType<import('./fonts.js').createMatcher>} matcher
- * @returns {{ cls: 'banned' | 'grey', family: string } | null}
+ * @returns {{ cls: 'banned' | 'template' | 'grey', family: string } | null}
  */
 export function classifyReal(name, matcher) {
   for (let n = name, i = 0; n && i < 4; i++) {
     const cls = matcher.classify(n)
-    if (cls === 'banned' || cls === 'grey') return { cls, family: (cls === 'banned' ? matcher.banned(n) : matcher.grey(n))?.family ?? n }
+    if (cls === 'banned' || cls === 'template' || cls === 'grey') return { cls, family: matcher.entry(n)?.family ?? n }
     const next = n.replace(STYLE_WORDS, '')
     if (next === n) break
     n = next
@@ -305,10 +305,11 @@ export function classifyReal(name, matcher) {
  * @param {ReturnType<import('./fonts.js').createMatcher>} matcher
  * @param {{ bodies?: Map<string, Buffer>, baseDir?: string, roots?: string[], budget?: FontBudget }} [ctx]
  *   budget: shared across every file or page of one scan
- * @returns {Map<string, { alias: string, real: string, via: string, cls: 'banned' | 'grey' }>} keyed by matcher.canon(alias)
+ * @returns {Map<string, { alias: string, real: string, via: string, cls: 'banned' | 'template' | 'grey' }>} keyed by matcher.canon(alias)
  */
 export function resolveAliases(faces, matcher, ctx = {}) {
-  const families = [...matcher.bannedFamilies(), ...matcher.greyFamilies()]
+  const families = matcher.listedFamilies()
+  const rank = { banned: 3, template: 2, grey: 1 } // several faces under one alias: the strictest list wins
   const budget = ctx.budget ?? fontBudget()
   const out = new Map()
   for (const face of faces.slice(0, 200)) {
@@ -321,7 +322,7 @@ export function resolveAliases(faces, matcher, ctx = {}) {
     // Unreadable or unparseable everywhere: the file names are all that is left.
     if (!found) for (const url of src) if ((found = familyFromUrl(url, families))) break
     const real = found && classifyReal(found.family, matcher)
-    if (real && (!out.has(key) || real.cls === 'banned')) out.set(key, { alias: face.family, real: real.family, via: found.via, cls: real.cls })
+    if (real && rank[real.cls] > (rank[out.get(key)?.cls] ?? 0)) out.set(key, { alias: face.family, real: real.family, via: found.via, cls: real.cls })
   }
   return out
 }

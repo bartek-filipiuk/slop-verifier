@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { collect } from '../browser/collect.js'
 import { aliasEvidence, FONT_LIMITS, fontBudget, insideRoots, resolveAliases } from '../fontfiles.js'
+import { FONT_RULE } from '../fonts.js'
 import { blankComments, fontFaces, LIMITS } from './source.js'
 import { createHostGuard, parseTargetUrl } from '../net.js'
 
@@ -27,27 +28,37 @@ export async function loadPlaywright() {
 
 /**
  * Classifies in-page font usage with the banlist matcher (Node side) and resolves config
- * exceptions / data-slop-ignore per font rule.
+ * exceptions / data-slop-ignore per font rule. List and system faces count only when the page leans
+ * on them: used in an h1, or in at least `minShare` of the text elements or `minHeadingShare` of the
+ * headings. One cookie-banner button in Roboto says nothing about the design.
  * @param {any[]} fonts
  * @param {ReturnType<import('../fonts.js').createMatcher>} matcher
- * @param {Set<string>} enabled
+ * @param {Map<string, Record<string, any>>} enabled font rule id → params
  * @param {Array<{ rule: string }>} exceptions config exceptions (index = position)
- * @param {Map<string, { alias: string, real: string, via: string, cls: 'banned' | 'grey' }>} [aliases]
+ * @param {Map<string, { alias: string, real: string, via: string, cls: 'banned' | 'template' | 'grey' }>} [aliases]
  *   @font-face aliases resolved to listed families (src/fontfiles.js), keyed by matcher.canon(alias)
  */
 export function fontHits(fonts, matcher, enabled, exceptions = [], aliases = new Map()) {
   const hits = [], ignored = []
   const covers = (attr, rule) => { const list = String(attr ?? '').split(',').map((x) => x.trim()).filter(Boolean); return !list.length || list.includes(rule) || list.includes('all') }
-  for (const f of fonts) {
-    let cls = matcher.classify(f.family)
-    const alias = cls ? null : aliases.get(matcher.canon(f.family))
-    if (alias) cls = alias.cls
-    let rule = null
-    if (cls === 'banned') rule = 'banned-font'
-    else if (cls === 'grey') rule = 'grey-font'
-    else if (cls === 'system') rule = f.heading || f.inMain ? 'system-font-only' : null
-    else if (!f.loaded) rule = 'font-not-loaded'
+  const faces = fonts.map((f) => {
+    const own = matcher.classify(f.family)
+    const alias = own ? null : aliases.get(matcher.canon(f.family))
+    // One family can hide behind several names (a text cut and a display cut), so usage is summed.
+    return { f, alias, cls: own ?? alias?.cls ?? null, real: matcher.canon(alias?.real ?? f.family) }
+  })
+  const sum = (list, key) => list.reduce((n, x) => n + (x.f[key] ?? 0), 0)
+  const texts = sum(faces, 'elements'), headings = sum(faces, 'headings')
+  const prominent = (real, { minShare = 0.1, minHeadingShare = 0.25 } = {}) => {
+    const same = faces.filter((x) => x.real === real)
+    return same.some((x) => x.f.h1) || sum(same, 'elements') >= texts * minShare || (headings > 0 && sum(same, 'headings') >= headings * minHeadingShare)
+  }
+  for (const { f, alias, cls, real } of faces) {
+    let rule = FONT_RULE[cls] ?? null
+    if (cls === 'system') rule = f.heading || f.inMain ? 'system-font-only' : null
+    else if (!cls && !f.loaded) rule = 'font-not-loaded'
     if (!rule || !enabled.has(rule)) continue
+    if (rule !== 'font-not-loaded' && !prominent(real, enabled.get(rule))) continue
     const actual = rule === 'font-not-loaded'
       ? `"${f.family}" is declared first but not available in document.fonts`
       : `font-family starts with "${f.family}" (${f.elements} text element${f.elements === 1 ? '' : 's'})${alias ? `; ${aliasEvidence(alias)}` : ''}`
@@ -92,6 +103,37 @@ export function localSheetFaces(hrefs, roots) {
 }
 
 const FONT_WAIT_MS = 5000
+const SETTLE_MS = 4000
+/** Below this much visible text the page is probably not the page that was asked for. */
+const THIN_TEXT = 500
+
+/**
+ * Waits until the text on the page stops changing: at most 1.5 s on a page that has content, up to
+ * SETTLE_MS while a scripted page is still nearly empty (client-side rendering after `load`).
+ * Returns what a person would see there: amount of text, media, and whether it reads like a block
+ * or bot-check screen.
+ * @param {import('playwright').Page} page
+ */
+async function settle(page) {
+  const read = () => page.evaluate(() => ({
+    text: `${document.title} ${document.body?.innerText ?? ''}`.trim(), chars: (document.body?.innerText ?? '').trim().length,
+    media: !!document.querySelector('img, svg, canvas, video, iframe, picture'), scripted: document.scripts.length > 0,
+  }))
+  // A script redirect destroys the page context mid-read: wait for the next page and read that one.
+  const probe = () => read().catch(async () => { await page.waitForLoadState('load'); return read() })
+  const start = Date.now()
+  let last = await probe(), same = 0
+  while (last.scripted) {
+    const spent = Date.now() - start, thin = last.chars < THIN_TEXT
+    if (spent >= (thin ? SETTLE_MS : 1500) || (!thin && same >= 2)) break
+    await page.waitForTimeout(250)
+    const now = await probe()
+    same = now.chars === last.chars ? same + 1 : 0
+    last = now
+  }
+  return { chars: last.chars, media: last.media, blocked: last.chars < 1000 && BLOCK_SCREEN.test(last.text) }
+}
+const BLOCK_SCREEN = /\baccess (to .{1,60} )?(has been |is |was )?(denied|blocked)|verify(ing)? (that )?you are (a )?human|performing security verification|checking your browser|just a moment\.\.\.|\brequest (has been |was )?blocked|enable javascript and cookies to continue/i
 
 const slug = (s) => s.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 80) || 'page'
 
@@ -111,8 +153,8 @@ export async function runDom(opts) {
     .map((e, index) => ({ ...e, index }))
     .filter((e) => e.selector && (!e.page || href === 'stdin:' || pathMatches(new URL(href).pathname, e.page)))
     .map(({ index, rule, selector }) => ({ index, rule, selector }))
-  const fontRules = ['banned-font', 'grey-font', 'system-font-only', 'font-not-loaded'].filter((r) => enabled.has(r))
-  if (!domRules.length) return { groups: [], pages: [], errors: [] }
+  const fontRules = new Map(domRules.filter((r) => [...Object.values(FONT_RULE), 'system-font-only', 'font-not-loaded'].includes(r.id)).map((r) => [r.id, r.params]))
+  if (!domRules.length) return { groups: [], pages: [], errors: [], warnings: [] }
 
   let base = null
   const pages = []
@@ -135,7 +177,7 @@ export async function runDom(opts) {
 
   const { chromium } = await loadPlaywright()
   const browser = await chromium.launch({ headless: true })
-  const groups = [], errors = []
+  const groups = [], errors = [], warnings = new Map()
   const aliasCache = new Map()
   const budget = fontBudget()
   const userAgent = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36 slop-verifier/${version}`
@@ -177,6 +219,11 @@ export async function runDom(opts) {
               if (target.kind === 'url' && (!response || response.status() >= 400)) throw new Error(`HTTP ${response?.status()} for ${href}`)
             }
             await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]))
+            // An empty or blocked page has nothing to judge: that is a failed render, not "no rule fired".
+            const seen = await settle(page)
+            if (target.kind === 'url' && seen.blocked) throw new Error('the server answered with a block or bot-check screen, not the page')
+            if (!seen.chars && !seen.media) throw new Error('the page rendered empty')
+            if (seen.chars < THIN_TEXT && !warnings.has(href)) warnings.set(href, `${target.kind === 'stdin' ? 'stdin' : href}: only ${seen.chars} characters of visible text. Check that the real page rendered (not a maintenance, consent or login screen) before reading "no rule fired" as a result.`)
             const raw = await page.evaluate(collect, { ...baseArgs, exceptions: pageExceptions(href), faces: firstVisit })
             if (firstVisit) {
               let timer
@@ -187,7 +234,7 @@ export async function runDom(opts) {
               const faces = [...(raw.faces ?? []), ...localSheetFaces(raw.unreadSheets ?? [], roots)]
               aliasCache.set(href, resolveAliases(faces, matcher, { bodies: new Map(fontBodies), baseDir, roots, budget }))
             }
-            const f = fontHits(raw.fonts, matcher, new Set(fontRules), exceptions, aliasCache.get(href))
+            const f = fontHits(raw.fonts, matcher, fontRules, exceptions, aliasCache.get(href))
             let screenshot
             if (screenshotDir) {
               screenshot = path.join(screenshotDir, `${slug(target.kind === 'stdin' ? 'stdin' : href)}-${vp.name}.jpg`)
@@ -201,5 +248,5 @@ export async function runDom(opts) {
       } finally { await context.close() }
     }
   } finally { await browser.close() }
-  return { groups, pages, errors }
+  return { groups, pages, errors, warnings: [...warnings.values()] }
 }

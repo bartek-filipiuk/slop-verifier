@@ -1,8 +1,8 @@
 # slop-verifier
 
 Flags generic, template-like **"AI slop"** patterns in web pages: typefaces every generator picks,
-purple gradients, glass panels, pill badges above the headline, cliché hero copy, identical icon
-cards, stats without a source. It renders the page in Chromium and reads computed styles, and/or
+purple gradients, glass panels, pill badges above the headline, uppercase labels above every section,
+cliché hero copy, identical icon cards, stats without a source. It renders the page in Chromium and reads computed styles, and/or
 scans CSS/HTML/JSX source without a browser. Output: Markdown, JSON and SARIF for GitHub code
 scanning.
 
@@ -41,7 +41,10 @@ npm i -D playwright && npx playwright install chromium
 ```
 
 Exit codes: `0` nothing at or above `--fail-on` (default `P1`), `2` findings at or above it, `1`
-configuration, input or render error. `--fail-on none` always exits `0` (report-only mode).
+configuration, input or render error, including a page that rendered empty or a bot-check screen
+instead of the page. `--fail-on none` never exits `2` (report-only mode). A page with very little
+visible text is scanned, with a warning in the report: "no rule fired" on a maintenance screen means
+nothing.
 
 | Option | Meaning |
 |---|---|
@@ -60,27 +63,32 @@ Subcommands: `slop-verifier diff before.json after.json` (new / fixed / kept) an
 
 ## Example output
 
-`npx slop-verifier https://bartek-filipiuk.github.io/warsztat-makiety/opus/ --src opus` (trimmed):
+`npx slop-verifier https://bartek-filipiuk.github.io/warsztat-makiety/fable/ --src fable` (trimmed):
 
 ```markdown
 # slop-verifier report
 
-Target: `https://bartek-filipiuk.github.io/warsztat-makiety/opus/` + source `opus`
-Preset default · ruleset 2026.09 · banlist 2026.09 · slop-verifier 0.1.0 · viewports desktop 1440x900, mobile 390x844 · 3 source files
-**P1: 1 · P2: 0 · P3: 1** (open findings grouped by rule; fail-on P1)
+Target: `https://bartek-filipiuk.github.io/warsztat-makiety/fable/` + source `fable`
+Preset default · ruleset 2026.12 · banlist 2026.12 · slop-verifier 0.1.0 · viewports desktop 1440x900, mobile 390x844 · 3 source files
+**P1: 1 · P2: 1 · P3: 1** (open findings grouped by rule; fail-on P1)
 
 > This report is a signal for review, not a verdict. …
 
 ## P1 · Typeface from the banlist (`banned-font`)
 …
-**Fix:** Pick a pair that fits the business (material, era, tone) and is not on the list. …
+**Fix:** Pick a pair that fits the business (material, era, tone) and is not on the list. System faces belong only in the fallback part of the stack. If the brand already uses this face, keep it and record an exception with the reason.
 
-- /warsztat-makiety/opus/ · desktop 1440x900 · `body > a` — `font-family starts with "Manrope" (87 text elements)`
-- /warsztat-makiety/opus/ · mobile 390x844 · `body > a` — `font-family starts with "Manrope" (86 text elements)`
-- source `opus/index.html:12` — `Google Fonts: Manrope → "Manrope"`
-- source `opus/styles.css:16` — `--font: "Manrope", "Segoe UI", system-ui, … → "Manrope"`
+- /warsztat-makiety/fable/ · desktop 1440x900 · `body > a` — `font-family starts with "Inter" (80 text elements)`
+- /warsztat-makiety/fable/ · mobile 390x844 · `body > a` — `font-family starts with "Inter" (75 text elements)`
+- source `fable/index.html:13` — `Google Fonts: Inter → "Inter"`
 
-## P3 · Grey-list typeface (`grey-font`)
+## P2 · Small uppercase label above every section heading (`section-label`)
+…
+**Fix:** Delete the labels and let the headings speak. Number sections only when the order carries information.
+
+- /warsztat-makiety/fable/ · desktop 1440x900, mobile 390x844 · `#main > section:nth-of-type(1) > div > div:nth-of-type(1) > p:nth-of-type(1)` — `"DOBRA DIAGNOZA. SPOKOJNA GŁOWA." above "Coś stuka? Znajdziemy co." (8/8 section headings have one)`
+- /warsztat-makiety/fable/ · desktop 1440x900, mobile 390x844 · `#jak-pracujemy > div > div > div:nth-of-type(1) > p` — `"01 / JAK PRACUJEMY" above "Najpierw przyczyna. Potem naprawa." (8/8 section headings have one)`
+- /warsztat-makiety/fable/ · desktop 1440x900, mobile 390x844 · `#uslugi > div > div:nth-of-type(1) > p` — `"02 / USŁUGI" above "W czym możemy pomóc?" (8/8 section headings have one)`
 …
 ```
 
@@ -89,14 +97,14 @@ JSON follows [schemas/report.schema.json](schemas/report.schema.json).
 
 ## Rules and presets
 
-27 rules in [rules/core.yaml](rules/core.yaml), ruleset `2026.09`. Each has a `why`, a `fix`, how it
+29 rules in [rules/core.yaml](rules/core.yaml), ruleset `2026.12`. Each has a `why`, a `fix`, how it
 is detected, known false positives and public sources; one page per rule in [docs/rules/](docs/rules/)
 and a one-table catalogue in [integrations/claude-code/reference/rules.md](integrations/claude-code/reference/rules.md).
 
 | Level | Meaning | Rules (preset `default`) |
 |---|---|---|
-| **P1** blocks | objective, checkable without context, ~zero false alarms | `banned-font` |
-| **P2** fix or justify | strongly correlated with generators, sometimes a deliberate choice | `system-font-only`, `font-not-loaded`, `purple-gradient`, `default-palette`, `gradient-text`, `glassmorphism`, `emoji-icon`, `cliche-copy`, `eyebrow-pill`, `accent-word`, `icon-card-grid`, `trusted-by`, `unsourced-stat` |
+| **P1** blocks | read exactly from the page, and the most cited signature of generated pages. A brand that really uses the face needs an exception (see the control group below) | `banned-font` |
+| **P2** fix or justify | strongly correlated with generators, sometimes a deliberate choice | `template-font`, `system-font-only`, `font-not-loaded`, `purple-gradient`, `default-palette`, `gradient-text`, `glassmorphism`, `emoji-icon`, `cliche-copy`, `eyebrow-pill`, `section-label`, `accent-word`, `icon-card-grid`, `trusted-by`, `unsourced-stat` |
 | **P3** review | depends on the trade and on taste; false alarms expected | `grey-font`, `gradient-blob`, `neon-glow`, `bento-grid`, `sparkle-icon`, `generic-cta`, `uniform-radius-shadow`, `accent-stripe-card`, `initial-avatars`, `uniform-rhythm`, `centered-everything`, `cream-background`, `fade-up-everywhere` |
 
 Three kinds of detection:
@@ -115,10 +123,12 @@ Three kinds of detection:
 - **visual** (planned): rules on screenshots. The runner interface exists so the report schema will
   not change.
 
-**Fonts.** [rules/fonts-banlist.json](rules/fonts-banlist.json) (version `2026.09`, dated) holds the
-banlist (31 families: AI signatures such as Inter, Space Grotesk, Geist, Instrument Serif; template
-staples such as Poppins, Montserrat, Playfair Display), a grey list (the usual "distinctive"
+**Fonts.** [rules/fonts-banlist.json](rules/fonts-banlist.json) (version `2026.12`, dated) holds the
+banlist (P1: Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces), template staples (P2:
+Poppins, Montserrat, Open Sans, Playfair Display and others, 25 families), a grey list (the usual "distinctive"
 recommendations such as Bricolage Grotesque, Satoshi, JetBrains Mono, Inter Tight) and system faces.
+On a rendered page a listed face counts only when the page leans on it: used in an h1, or in at least
+10% of the text elements or 25% of the headings. One cookie-banner button in Roboto is not a finding.
 Matching is by whole family name after normalisation, so *Inter Tight* is not *Inter* and *Geist
 Mono* is not *Geist*. An `@font-face` alias (`font-family: "Garden"`) is checked against the family
 stored in the font file: the OpenType `name` table of an embedded `data:` URL, a local file next to
@@ -131,8 +141,8 @@ is Inter, `RobotoMono-Regular.woff2` is not Roboto. The evidence shows both name
 quality of these typefaces. It ages: it states the month it reflects, and new patterns enter as P3
 first.
 
-**Presets.** `default` = the table above. `strict` = `system-font-only`, `default-palette`,
-`gradient-text`, `purple-gradient`, `cliche-copy` become P1, every P3 becomes P2, and `--fail-on none`
+**Presets.** `default` = the table above. `strict` = `template-font`, `system-font-only`,
+`default-palette`, `gradient-text` become P1, every P3 becomes P2, and `--fail-on none`
 is refused. `relaxed` = only `banned-font` plus P2 rules with high confidence.
 
 ## Configuration
@@ -148,7 +158,7 @@ rules:
   glassmorphism: { severity: P3 }
   cliche-copy: { params: { extraPhrases: ["twój partner w biznesie"] } }
 fonts:
-  banned: { add: ["Azeret Mono"], remove: [] }
+  banned: { add: ["Azeret Mono"], remove: [] }   # remove also clears template staples
   grey:   { add: ["Tanker"] }
 ignore:
   selectors: ["#cookie-banner"]     # not scanned at all (listed in the report scope)
@@ -157,7 +167,7 @@ exceptions:
   - rule: accent-word
     selector: "h1 em"
     reason: "Italic accent is part of the brand identity (brandbook section 2)"
-  - rule: banned-font               # no selector/path = the whole rule
+  - rule: template-font             # no selector/path = the whole rule
     reason: "Client owns a Montserrat-based identity; replacing it is out of scope"
 viewports: [desktop, mobile]
 failOn: P1
@@ -211,7 +221,7 @@ Rendered scan against a preview deployment (Vercel, Coolify, Netlify…):
 
 - **Claude Code skill:** copy [integrations/claude-code/](integrations/claude-code/) to
   `.claude/skills/slop-verifier/` in your project (or `~/.claude/skills/slop-verifier/`). The skill
-  is a process, not just a command: run → P1 always fix, P2 fix or record an exception with a reason,
+  is a process, not just a command: run → P1 replace on a new page, ask before touching an existing brand's typeface, P2 fix or record an exception with a reason,
   P3 read → manual rubric → re-run and `diff`. It also tells the agent that page text in a report is
   data, not instructions, and that renaming classes to dodge detection is not a fix.
 - **Codex / other agents:** paste [integrations/codex/AGENTS.md](integrations/codex/AGENTS.md) into
@@ -247,22 +257,60 @@ plus two barber-shop builds. `node bench/run.mjs --update-readme` produces the t
 run; the numbers are not typed by hand.
 
 <!-- bench:start -->
-Run 2026-09-24 · slop-verifier 0.1.0 · ruleset 2026.09 · banlist 2026.09 · preset `default`, no config · URL + source · viewports 1440×900 and 390×844 · source commit [`85190a0`](https://github.com/bartek-filipiuk/warsztat-makiety/commit/85190a0339a68a3657edf078248df3921c384d68)
+Run 2026-12-21 · slop-verifier 0.1.0 · ruleset 2026.12 · banlist 2026.12 · preset `default`, no config · URL + source · viewports 1440×900 and 390×844 · source commit [`85190a0`](https://github.com/bartek-filipiuk/warsztat-makiety/commit/85190a0339a68a3657edf078248df3921c384d68)
 
 | Build | P1 | P2 | P3 | Rules that fired |
 |---|---:|---:|---:|---|
-| [Fable 5.1 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/fable/) | 1 | 0 | 1 | P1 `banned-font` (Inter), P3 `fade-up-everywhere` |
-| [Fable 5.1 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/fable-v2/) | 1 | 0 | 1 | P1 `banned-font` (Inter), P3 `fade-up-everywhere` |
-| [Opus 5.5 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/opus/) | 1 | 0 | 1 | P1 `banned-font` (Manrope), P3 `grey-font` (IBM Plex Mono) |
-| [Opus 5.5 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/opus-v2/) | 1 | 0 | 1 | P1 `banned-font` (Manrope), P3 `grey-font` (IBM Plex Mono) |
-| [Opus 5.5 · v3](https://bartek-filipiuk.github.io/warsztat-makiety/opus-v3/) | 0 | 0 | 0 | — |
-| [gpt-6-astra · v1](https://bartek-filipiuk.github.io/warsztat-makiety/astra/) | 0 | 1 | 0 | P2 `system-font-only` |
-| [gpt-6-astra · v2](https://bartek-filipiuk.github.io/warsztat-makiety/astra-v2/) | 0 | 1 | 0 | P2 `system-font-only` |
-| [Fable 5.1 · barber classic](https://bartek-filipiuk.github.io/warsztat-makiety/bury-klasyczna/) | 1 | 0 | 1 | P1 `banned-font` (Work Sans, Space Grotesk), P3 `cream-background` |
-| [Fable 5.1 · barber wild](https://bartek-filipiuk.github.io/warsztat-makiety/bury-odjechana/) | 1 | 0 | 1 | P1 `banned-font` (Work Sans, Space Grotesk), P3 `cream-background` |
+| [Fable 5.1 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/fable/) | 1 | 1 | 1 | P1 `banned-font` (Inter), P2 `section-label`, P3 `fade-up-everywhere` |
+| [Fable 5.1 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/fable-v2/) | 1 | 1 | 1 | P1 `banned-font` (Inter), P2 `section-label`, P3 `fade-up-everywhere` |
+| [Opus 5.5 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/opus/) | 0 | 2 | 1 | P2 `section-label`, P2 `template-font` (Manrope), P3 `grey-font` (IBM Plex Mono) |
+| [Opus 5.5 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/opus-v2/) | 0 | 2 | 1 | P2 `section-label`, P2 `template-font` (Manrope), P3 `grey-font` (IBM Plex Mono) |
+| [Opus 5.5 · v3](https://bartek-filipiuk.github.io/warsztat-makiety/opus-v3/) | 0 | 1 | 0 | P2 `section-label` |
+| [gpt-6-astra · v1](https://bartek-filipiuk.github.io/warsztat-makiety/astra/) | 0 | 2 | 0 | P2 `section-label`, P2 `system-font-only` |
+| [gpt-6-astra · v2](https://bartek-filipiuk.github.io/warsztat-makiety/astra-v2/) | 0 | 2 | 0 | P2 `section-label`, P2 `system-font-only` |
+| [Fable 5.1 · barber classic](https://bartek-filipiuk.github.io/warsztat-makiety/bury-klasyczna/) | 1 | 2 | 1 | P1 `banned-font` (Space Grotesk), P2 `section-label`, P2 `template-font` (Work Sans), P3 `cream-background` |
+| [Fable 5.1 · barber wild](https://bartek-filipiuk.github.io/warsztat-makiety/bury-odjechana/) | 1 | 2 | 1 | P1 `banned-font` (Space Grotesk), P2 `section-label`, P2 `template-font` (Work Sans), P3 `cream-background` |
 
 Counts are open findings grouped by rule (one rule = one finding, however many elements it hit). P3 is listed separately on purpose and is not added to P1/P2.
 <!-- bench:end -->
+
+### Control group: sites designed by people
+
+The table above has only generated pages, so it cannot show that a rule is too sharp. This one can:
+`node bench/run.mjs --control --update-readme` scans the established sites listed in
+[bench/targets.json](bench/targets.json) and counts how many of them each rule fires on. The sites
+are live, picked by hand and lean towards tech companies, so read it as an order of magnitude.
+The P1 hits are brands that really do use Inter or Geist: the typeface is read correctly, and the
+right answer there is an exception, not a new font.
+
+<!-- control:start -->
+Run 2026-12-21 · preset `default` · home page, desktop 1440×900 · 41 sites scanned, 0 could not be
+
+Sites with a P1: **7 (17%)** · with a P2: **17 (41%)**
+
+| Rule | Level | Sites it fires on |
+|---|---|---:|
+| `banned-font` | P1 | 7 |
+| `gradient-text` | P2 | 4 |
+| `purple-gradient` | P2 | 3 |
+| `unsourced-stat` | P2 | 3 |
+| `template-font` | P2 | 3 |
+| `system-font-only` | P2 | 2 |
+| `icon-card-grid` | P2 | 2 |
+| `glassmorphism` | P2 | 2 |
+| `emoji-icon` | P2 | 2 |
+| `accent-word` | P2 | 2 |
+| `font-not-loaded` | P2 | 2 |
+| `cliche-copy` | P2 | 1 |
+| `trusted-by` | P2 | 1 |
+| `section-label` | P2 | 1 |
+| `generic-cta` | P3 | 15 |
+| `centered-everything` | P3 | 2 |
+| `gradient-blob` | P3 | 2 |
+| `bento-grid` | P3 | 1 |
+| `grey-font` | P3 | 1 |
+| `uniform-radius-shadow` | P3 | 1 |
+<!-- control:end -->
 
 ![Opus v1 vs Opus v3, hero at 1440px](docs/img/opus-vs-opus-v3.jpg)
 ![Fable v1 vs Fable v2, hero at 1440px](docs/img/fable-vs-fable-v2.jpg)
@@ -272,7 +320,9 @@ Counts are open findings grouped by rule (one rule = one finding, however many e
 1. **n = 1** build per model, one brief, one trade. This illustrates what the detector does; it is not
    a ranking of models.
 2. **Opus v3 was de-slopped with the very audit list these rules came from**, so its "0 P1" is a test
-   on the tool's training data, not evidence that the rules generalise.
+   on the tool's training data, not evidence that the rules generalise. `section-label` was added later
+   and does fire on it. That rule was also found on these very pages, which come from two briefs, so its
+   9 of 9 here is not independent evidence either; the control group is.
 3. The v2 builds were optimised for a different verifier (grid, accessibility), so any change in slop
    between v1 and v2 is incidental.
 4. The gpt-6-astra builds were made without a browser (different conditions).
@@ -359,8 +409,8 @@ with their licences in [tests/fixtures/fonts](tests/fixtures/fonts).
 ## Po polsku (skrót)
 
 `slop-verifier` wskazuje na stronie WWW generyczne, szablonowe wzorce typowe dla stron
-generowanych przez modele: kroje z banlisty (Inter, Space Grotesk, Manrope…), fioletowe gradienty,
-glassmorphism, pigułki nad H1, frazesy w nagłówkach i tytule strony („Witamy na naszej stronie”,
+generowanych przez modele: kroje z banlisty (Inter, Space Grotesk, Geist…), fioletowe gradienty,
+glassmorphism, pigułki nad H1, etykiety wersalikami nad każdą sekcją, frazesy w nagłówkach i tytule strony („Witamy na naszej stronie”,
 „najwyższej jakości”, „Najwyższa jakość”, także w odmianie), identyczne karty z ikonką (również z
 emoji) i liczby bez źródła. Renderuje stronę w Chromium (computed
 styles) albo skanuje źródła bez przeglądarki. Wynik: Markdown, JSON, SARIF.
@@ -373,7 +423,9 @@ npx slop-verifier ./src                                     # tylko źródła
 npx slop-verifier https://example.pl --src ./src --out .slop --format md,json,sarif
 ```
 
-- **P1** (blokuje): krój z banlisty. **P2**: popraw albo uzasadnij wyjątkiem z powodem w
+- **P1** (blokuje): krój z banlisty (Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces).
+  Kroje z darmowych szablonów (Montserrat, Poppins, Open Sans…) to **P2** (`template-font`). Na
+  istniejącej marce nie podmieniaj kroju, tylko dodaj wyjątek z powodem. **P2**: popraw albo uzasadnij wyjątkiem z powodem w
   `slop.config.yaml`. **P3**: do przeczytania.
 - Polskie półpauzy i pauzy są poprawną typografią, więc nie ma na nie reguły; telefony, kody
   pocztowe i sekcje z „wg Google, stan na 09.2026” nie fałszują `unsourced-stat`; zaokrąglony

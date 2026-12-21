@@ -27,8 +27,9 @@ export function toMarkdown(report, { maxEvidence = 8 } = {}) {
   L.push(`Preset ${escapeMd(scope.preset)} · ruleset ${tool.rulesetVersion} · banlist ${tool.banlistVersion} · slop-verifier ${tool.version}${vp ? ` · viewports ${vp}` : ''} · ${scope.files} source files  `)
   L.push(`**P1: ${summary.P1} · P2: ${summary.P2} · P3: ${summary.P3}** (open findings grouped by rule; fail-on ${scope.failOn})${summary.accepted ? ` · accepted: ${summary.accepted}` : ''}`, '')
   L.push(`> ${report.notice}`, '')
-  for (const err of report.errors ?? []) L.push(`- ⚠ ${escapeMd(err)}`)
-  if (report.errors?.length) L.push('')
+  const notes = [...(report.errors ?? []), ...(report.warnings ?? [])]
+  for (const note of notes) L.push(`- ⚠ ${escapeMd(note)}`)
+  if (notes.length) L.push('')
   const open = findings.filter((f) => f.status === 'open')
   if (!open.length) L.push(`**${NO_FINDINGS}**`, '')
   for (const f of findings) {

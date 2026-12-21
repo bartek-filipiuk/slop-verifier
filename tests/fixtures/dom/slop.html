@@ -17,8 +17,10 @@ h1 em { font-family: Georgia, serif; font-style: italic; }
 .card svg { width: 24px; height: 24px; }
 .stat { font-size: 48px; font-weight: 700; padding: 16px; width: 200px; }
 .btn { background: #6366f1; color: #fff; padding: 12px 20px; display: inline-block; width: 160px; height: 90px; }
-.mono { font-family: "IBM Plex Mono", monospace; }
-.sys { font-family: Arial, sans-serif; }
+.mono, .reveal { font-family: "IBM Plex Mono", monospace; }
+.sys, .card h3 { font-family: Arial, sans-serif; }
+.card p, .label { font-family: Poppins, sans-serif; }
+.label { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin: 0; }
 .broken { font-family: "Broken Face", serif; }
 .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .bento > div { border-radius: 16px; background: #eee; height: 80px; }
@@ -28,17 +30,17 @@ h1 em { font-family: Georgia, serif; font-style: italic; }
 .avatar { width: 48px; height: 48px; border-radius: 50%; background: #ddd; display: flex; align-items: center; justify-content: center; }
 </style></head><body><main>
 <section class="grad"><div class="blob"></div><span class="pill">Nowość w mieście</span><h1>Transform your <em>smile</em> today</h1><p>Welcome to the future of dentistry.</p><a class="btn" href="#">Dowiedz się więcej</a></section>
-<section><h2>Why us ✨</h2><div class="cards">
+<section><p class="label">01 / Benefits</p><h2>Why us ✨</h2><div class="cards">
 <div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Fast</h3><p>We are fast.</p></div>
 <div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Cheap</h3><p>We are cheap.</p></div>
 <div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Good</h3><p>We are good.</p></div>
 </div></section>
-<section><h2 class="gtext">🚀 Our numbers</h2><div class="stat">500+</div><div class="stat">98%</div><div class="glass">glass panel</div></section>
-<section><h2>Zaufali nam</h2><img alt="" width="80" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></section>
+<section><p class="label">02 / Numbers</p><h2 class="gtext">🚀 Our numbers</h2><div class="stat">500+</div><div class="stat">98%</div><div class="glass">glass panel</div></section>
+<section><p class="label">03 / Clients</p><h2>Zaufali nam</h2><img alt="" width="80" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></section>
 <section><h2 class="mono">Tech details</h2><h3 class="sys">System heading</h3><p class="broken">Broken font text</p>
 <div class="bento"><div class="w2">a</div><div class="w3">b</div><div>c</div><div class="w2">d</div><div>e</div></div>
 <p><span class="neon">glow one</span> <span class="neon">glow two</span> <span class="neon">glow three</span></p></section>
-<section><h2>Opinions</h2><div class="stripe"><h3>Great service</h3><p>Loved it.</p></div>
+<section><p class="label">04 / Reviews</p><h2>Opinions</h2><div class="stripe"><h3>Great service</h3><p>Loved it.</p></div>
 <div class="avatar">AK</div><div class="avatar">MN</div>
 <div class="reveal">1</div><div class="reveal">2</div><div class="reveal">3</div><div class="reveal">4</div>
 <div class="reveal">5</div><div class="reveal">6</div><div class="reveal">7</div><div class="reveal">8</div></section>

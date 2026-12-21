@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 /**
  * @typedef {{ family: string, group?: string, sources?: string[], note?: string }} FontEntry
- * @typedef {{ version: string, date: string, banned: FontEntry[], grey: FontEntry[], system: string[],
+ * @typedef {{ version: string, date: string, banned: FontEntry[], template: FontEntry[], grey: FontEntry[], system: string[],
  *   aliases: Record<string, string>, suffixAllow: string[] }} Banlist
  */
 
@@ -36,6 +36,9 @@ export function normalizeFamily(name) {
     .toLowerCase()
 }
 
+/** Rule that reports a listed family, by list. */
+export const FONT_RULE = { banned: 'banned-font', template: 'template-font', grey: 'grey-font' }
+
 /** First family of a CSS font-family value (`"Inter", system-ui` → "Inter"). */
 export function firstFamily(value) {
   const m = /^\s*("[^"]*"|'[^']*'|[^,]*)/.exec(String(value ?? ''))
@@ -56,23 +59,26 @@ export function createMatcher(list, overrides = {}) {
     return map
   }
   const banned = build(list.banned, overrides.banned)
+  // `banned.remove` clears a family from both tiers, so configs written before the split keep working.
+  const template = build(list.template ?? [], { remove: overrides.banned?.remove })
   const grey = build(list.grey, overrides.grey)
   const system = new Set((list.system ?? []).map(canon))
   return {
     canon,
-    /** @returns {'banned' | 'grey' | 'system' | null} */
+    /** @returns {'banned' | 'template' | 'grey' | 'system' | null} */
     classify(name) {
       const n = canon(name)
       if (!n) return null
       if (banned.has(n)) return 'banned'
+      if (template.has(n)) return 'template'
       if (grey.has(n)) return 'grey'
       if (system.has(n)) return 'system'
       return null
     },
-    banned: (name) => banned.get(canon(name)) ?? null,
-    grey: (name) => grey.get(canon(name)) ?? null,
-    bannedFamilies: () => [...banned.values()].map((e) => e.family),
-    greyFamilies: () => [...grey.values()].map((e) => e.family),
+    /** Entry of a family on the banned, template or grey list. */
+    entry: (name) => { const n = canon(name); return banned.get(n) ?? template.get(n) ?? grey.get(n) ?? null },
+    /** Families on the banned, template and grey lists. */
+    listedFamilies: () => [...banned.values(), ...template.values(), ...grey.values()].map((e) => e.family),
     suffixAllow: list.suffixAllow ?? [],
   }
 }

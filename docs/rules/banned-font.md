@@ -6,15 +6,15 @@
 
 ## Why it is flagged
 
-The strongest single tell of generated pages and free templates: models converge on the same handful of families (Inter, Space Grotesk, Geist, Playfair Display...). The banlist is an opinion about overuse in generated pages, not about the quality of the typefaces.
+The strongest single tell of generated pages: models converge on the same handful of families (Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces). The banlist is an opinion about overuse in generated pages, not about the quality of the typefaces.
 
 ## What to do instead
 
-Pick a pair that fits the business (material, era, tone) and is not on the list. System faces belong only in the fallback part of the stack. If the brand really owns this face, record an exception with the brandbook reference.
+Pick a pair that fits the business (material, era, tone) and is not on the list. System faces belong only in the fallback part of the stack. If the brand already uses this face, keep it and record an exception with the reason.
 
 ## How it is detected
 
-DOM: the first computed font-family of any element with its own text is on the banlist. Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports. Both: an @font-face alias ("Garden") whose font file is a listed family, read from the font's name table (embedded data: URL, local file, or the response the browser loaded), final when any src can be read; otherwise from a Google Fonts slug, fontsource package or font file name in which the family is followed only by style, weight, subset, axis or version words.
+DOM: the first computed font-family of elements with their own text is on the banlist, and the page leans on it: used in an h1, or in at least `minShare` of the text elements or `minHeadingShare` of the h1-h3 headings (one cookie-banner button does not count). Source: the first family of a font declaration, every family in a Google Fonts css2 link, and next/font/google imports. Both: an @font-face alias ("Garden") whose font file is a listed family, read from the font's name table (embedded data: URL, local file, or the response the browser loaded), final when any src can be read; otherwise from a Google Fonts slug, fontsource package or font file name in which the family is followed only by style, weight, subset, axis or version words.
 
 ## Parameters
 
@@ -22,11 +22,13 @@ Override in `slop.config.*` with `rules: { banned-font: { params: { … } } }`.
 
 ```yaml
 list: "fonts-banlist.json#banned"
+minShare: 0.1
+minHeadingShare: 0.25
 ```
 
 ## Known false positives
 
-- The face is part of an existing brand identity (brandbook). Add an exception with the reason.
+- The face is part of an existing brand identity (Linear, MDN and Tailwind really use Inter). Add an exception with the reason.
 - A font file named after a listed family that holds another face and cannot be read (remote, chunked or cross-origin); when the file is readable its name table decides.
 
 If this finding is a deliberate decision, record it instead of hiding it:
@@ -38,9 +40,9 @@ exceptions:
     reason: "Why this is a deliberate decision (brandbook, brief, client request)"
 ```
 
-## Families (banlist 2026.09, 2026-09-24)
+## Families (banlist 2026.12, 2026-12-21)
 
-Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces, Roboto, Open Sans, Lato, Poppins, Montserrat, Playfair Display, Manrope, Work Sans, DM Sans, Plus Jakarta Sans, Outfit, Raleway, Nunito, Quicksand, Josefin Sans, Urbanist, Bebas Neue, Oswald, Anton, Lobster, Pacifico, Dancing Script, Great Vibes, Abril Fatface, Cormorant Garamond
+Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces
 
 ## Sources
 

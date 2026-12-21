@@ -23,11 +23,13 @@ npx slop-verifier rubric --answers rubric.json --merge .slop/report.json
 ```
 
 Exit codes: `0` nothing at or above `--fail-on` (default P1), `2` findings at or above it,
-`1` configuration or render error.
+`1` configuration or render error (also an empty page or a bot-check screen). A warning about very
+little visible text means: check that the real page rendered before you report "no rule fired".
 
 ## What to do with findings
 
-- **P1** (banlist typeface): always fix.
+- **P1** (banlist typeface): replace it on a page you are creating. On an existing page or brand do
+  not swap the typeface on your own: ask, and if it stays, record an exception with the reason.
 - **P2**: fix, or add an exception with a concrete reason to `slop.config.yaml`
   (`exceptions: [{ rule, selector | path, reason }]`). Exceptions stay visible in the report.
 - **P3**: review only.

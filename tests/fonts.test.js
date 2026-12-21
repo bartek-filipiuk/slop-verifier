@@ -8,9 +8,10 @@ const m = createMatcher(list)
 test('banlist: dated, versioned, no family on two lists', () => {
   assert.match(list.version, /^\d{4}\.\d{2}/)
   assert.match(list.date, /^\d{4}-\d{2}-\d{2}$/)
-  const banned = new Set(list.banned.map((b) => normalizeFamily(b.family)))
-  for (const g of list.grey) assert.ok(!banned.has(normalizeFamily(g.family)), g.family)
-  for (const b of list.banned) assert.ok(['ai-signature', 'template', 'own-overuse'].includes(b.group), b.family)
+  const all = [...list.banned, ...list.template, ...list.grey].map((b) => normalizeFamily(b.family))
+  assert.equal(new Set(all).size, all.length)
+  assert.deepEqual(list.banned.map((b) => b.family), ['Inter', 'Space Grotesk', 'Geist', 'Instrument Serif', 'Syne', 'Fraunces'])
+  for (const b of [...list.banned, ...list.template]) assert.ok(['ai-signature', 'template', 'own-overuse'].includes(b.group), b.family)
 })
 
 test('whole-name matching: Inter is banned, Inter Tight and Geist Mono are grey, Interstate is neither', () => {
@@ -20,7 +21,8 @@ test('whole-name matching: Inter is banned, Inter Tight and Geist Mono are grey,
   assert.equal(m.classify('Geist Mono'), 'grey')
   assert.equal(m.classify('Interstate'), null)
   assert.equal(m.classify('DM Serif Display'), 'grey')
-  assert.equal(m.classify('DM Sans'), 'banned')
+  assert.equal(m.classify('DM Sans'), 'template')
+  assert.equal(m.classify('Roboto'), 'template')
 })
 
 test('normalisation: quotes, +, case, whitespace, Variable suffix, next/font hashed names, aliases', () => {
@@ -36,7 +38,8 @@ test('normalisation: quotes, +, case, whitespace, Variable suffix, next/font has
 test('config overrides add and remove families', () => {
   const custom = createMatcher(list, { banned: { add: ['Azeret Mono'], remove: ['Manrope'] }, grey: { add: ['Tanker'] } })
   assert.equal(custom.classify('Azeret Mono'), 'banned')
-  assert.equal(custom.classify('Manrope'), null)
+  assert.equal(custom.classify('Manrope'), null, 'banned.remove also clears template faces')
+  assert.equal(createMatcher(list, { banned: { add: ['Manrope'] } }).classify('Manrope'), 'banned', 'banned.add promotes a template face')
   assert.equal(custom.classify('Tanker'), 'grey')
 })
 

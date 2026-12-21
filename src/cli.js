@@ -129,6 +129,7 @@ async function main(argv) {
     await mkdir(values.out, { recursive: true })
     for (const f of formats) await writeFile(path.join(values.out, `report.${ext[f]}`), outputs[f]())
     const s = report.summary
+    for (const w of report.warnings ?? []) process.stderr.write(`slop-verifier: warning: ${w}\n`)
     process.stdout.write(`P1 ${s.P1} · P2 ${s.P2} · P3 ${s.P3}${s.accepted ? ` · accepted ${s.accepted}` : ''} → ${formats.map((f) => path.join(values.out, `report.${ext[f]}`)).join(', ')}\n${report.notice}\n`)
   } else {
     process.stdout.write(formats.length === 1 ? outputs[formats[0]]() : formats.map((f) => outputs[f]()).join('\n'))

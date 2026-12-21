@@ -12,7 +12,7 @@
 #                `source: builtin:<name>` (src/runners/source.js) or `source: { pattern, flags, ... }`
 #   falsePositives  known legitimate uses
 #   since        ruleset version that introduced the rule
-rulesetVersion: "2026.09"
+rulesetVersion: "2026.12"
 rules:
   - id: banned-font
     kind: dom+source
@@ -20,15 +20,17 @@ rules:
     confidence: high
     title: Typeface from the banlist
     why: >-
-      The strongest single tell of generated pages and free templates: models converge on the same
-      handful of families (Inter, Space Grotesk, Geist, Playfair Display...). The banlist is an opinion
-      about overuse in generated pages, not about the quality of the typefaces.
+      The strongest single tell of generated pages: models converge on the same handful of families
+      (Inter, Space Grotesk, Geist, Instrument Serif, Syne, Fraunces). The banlist is an opinion about
+      overuse in generated pages, not about the quality of the typefaces.
     fix: >-
       Pick a pair that fits the business (material, era, tone) and is not on the list. System faces
-      belong only in the fallback part of the stack. If the brand really owns this face, record an
-      exception with the brandbook reference.
+      belong only in the fallback part of the stack. If the brand already uses this face, keep it and
+      record an exception with the reason.
     detect: >-
-      DOM: the first computed font-family of any element with its own text is on the banlist.
+      DOM: the first computed font-family of elements with their own text is on the banlist, and the
+      page leans on it: used in an h1, or in at least `minShare` of the text elements or
+      `minHeadingShare` of the h1-h3 headings (one cookie-banner button does not count).
       Source: the first family of a font declaration, every family in a Google Fonts css2 link, and
       next/font/google imports. Both: an @font-face alias ("Garden") whose font file is a listed
       family, read from the font's name table (embedded data: URL, local file, or the response the
@@ -36,12 +38,32 @@ rules:
       package or font file name in which the family is followed only by style, weight, subset, axis
       or version words.
     sources: [ANT, KRB, ADC, SD, AISKILL, HN-FONTS]
-    params: { list: "fonts-banlist.json#banned" }
+    params: { list: "fonts-banlist.json#banned", minShare: 0.1, minHeadingShare: 0.25 }
     implementation: { dom: "collect#fonts", source: "builtin:fonts" }
     falsePositives:
-      - The face is part of an existing brand identity (brandbook). Add an exception with the reason.
+      - The face is part of an existing brand identity (Linear, MDN and Tailwind really use Inter). Add an exception with the reason.
       - A font file named after a listed family that holds another face and cannot be read (remote, chunked or cross-origin); when the file is readable its name table decides.
     since: "2026.09"
+
+  - id: template-font
+    kind: dom+source
+    severity: P2
+    confidence: medium
+    title: Template-staple typeface
+    why: >-
+      Faces of free templates and site builders (Poppins, Montserrat, Open Sans, Playfair Display...).
+      Generated pages reach for them too, but so do many real brands, so this is a question and not a
+      block.
+    fix: >-
+      On a new page pick a face that fits the business. On an existing brand keep it and record an
+      exception with the reason.
+    detect: Same as banned-font, against the template list.
+    sources: [GF, TYPEWOLF, JW-POPPINS, JW-PLAYFAIR, BRUVORA, ANT]
+    params: { list: "fonts-banlist.json#template", minShare: 0.1, minHeadingShare: 0.25 }
+    implementation: { dom: "collect#fonts", source: "builtin:fonts" }
+    falsePositives:
+      - An established brand that uses the face on purpose (mBank and InPost use Montserrat, Medicover uses Open Sans).
+    since: "2026.12"
 
   - id: system-font-only
     kind: dom
@@ -52,9 +74,11 @@ rules:
       Headings or body resolve to system-ui, Arial or Helvetica as the first family: the page has no
       typographic identity. Anthropic's frontend guidance lists these as defaults to avoid.
     fix: Load a deliberate pair; keep system faces as fallbacks only.
-    detect: The first computed family of a heading or of text inside main is a system/generic family.
+    detect: >-
+      The first computed family of a heading or of text inside main is a system/generic family, used in
+      an h1, or in at least `minShare` of the text elements or `minHeadingShare` of the headings.
     sources: [ANT, CB]
-    params: { list: "fonts-banlist.json#system" }
+    params: { list: "fonts-banlist.json#system", minShare: 0.1, minHeadingShare: 0.25 }
     implementation: { dom: "collect#fonts" }
     falsePositives:
       - Tools, dashboards and documentation where a native look is the point.
@@ -88,7 +112,7 @@ rules:
     fix: Use it only with a reason tied to the business, and never two grey-list faces together.
     detect: Same as banned-font, against the grey list.
     sources: [CB, "925", NOQ]
-    params: { list: "fonts-banlist.json#grey" }
+    params: { list: "fonts-banlist.json#grey", minShare: 0.1, minHeadingShare: 0.25 }
     implementation: { dom: "collect#fonts", source: "builtin:fonts" }
     falsePositives:
       - Monospace faces in genuinely technical content (code samples, data tables).
@@ -104,12 +128,12 @@ rules:
       the training data, not from the brand.
     fix: Use a flat surface or a photo from the brand's world; a gradient only between two documented brand tones.
     detect: >-
-      A background gradient with at least two stops in the hue range (default 230-300 degrees,
-      saturation above 0.35), with any computed colour syntax (rgb, oklch, oklab, lab, color(),
+      A background gradient with at least two stops in the OKLCH hue range (default 270-325 degrees,
+      HSL saturation above 0.35; pure blue sits at 264 and does not count), with any computed colour syntax (rgb, oklch, oklab, lab, color(),
       color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in
       *-gradient() and Tailwind from-/to- utilities.
     sources: [ANT, CB, PRG, "925"]
-    params: { hueMin: 230, hueMax: 300, minSaturation: 0.35, minStops: 2 }
+    params: { hueMin: 270, hueMax: 325, minSaturation: 0.35, minStops: 2 }
     implementation: { dom: "collect#purple-gradient", source: "builtin:gradients" }
     falsePositives:
       - The documented brand colour really is violet.
@@ -164,11 +188,11 @@ rules:
     why: Translucent blurred panels spread far beyond the contexts where they made sense.
     fix: Opaque surfaces with a border or one shadow level. A blurred sticky header is fine and is not flagged.
     detect: >-
-      backdrop-filter: blur() with a background alpha below 0.9 on an element narrower than 85% of
-      the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM
+      backdrop-filter: blur() with a background alpha below 0.9 on an element of at least 160x80px
+      (a panel, not a button) and narrower than 85% of the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM
       and source).
     sources: [CBM, ADP, ADC]
-    params: { maxWidthRatio: 0.85, maxAlpha: 0.9 }
+    params: { minWidth: 160, minHeight: 80, maxWidthRatio: 0.85, maxAlpha: 0.9 }
     implementation:
       dom: "collect#glassmorphism"
       source: { pattern: 'backdrop-filter\s*:\s*blur\(|\bbackdrop-blur(?:-\w+)?\b', flags: g, exemptChrome: true }
@@ -211,11 +235,13 @@ rules:
       ("rozwiązania szyte na miarę"), not for clothes or curtains. In the rest of the visible text
       phrases are reported only when the page uses at least `minBodyPhrases` different list entries
       (the English list is one entry); quotes (blockquote, q, cite, text in quotation marks) and
-      review or testimonial blocks do not count.
+      review or testimonial blocks do not count. `weakPatterns` ("welcome to", "unlock the", "your
+      journey") are ordinary words on their own, so they are reported only when a heading, the lead,
+      the title or the meta description also holds another phrase.
     sources: ["925", SD, IMP]
     params:
       patterns:
-        - "\\b(welcome to|transform your|unlock (your|the)|elevate your|seamless(ly)?|revolutioni[sz]e|supercharge|empower(ing)? your|next[- ]level|game[- ]chang|cutting[- ]edge|state[- ]of[- ]the[- ]art|take your .{1,30} to the next level|your journey|in today'?s fast[- ]paced)"
+        - "\\b(transform your|unlock your|elevate your|seamless(ly)?|revolutioni[sz]e|supercharge|empower(ing)? your|next[- ]level|game[- ]chang|cutting[- ]edge|state[- ]of[- ]the[- ]art|take your .{1,30} to the next level|in today'?s fast[- ]paced)"
         - "(?<!\\p{L})(?:witamy na (naszej )?stronie|witaj(cie)? w\\b)"
         - "(?<!\\p{L})(?:najwyższ\\p{L}* jakoś)"
         - "(?<!\\p{L})(?:kompleksow\\p{L}* (usług|obsług|rozwiąz|ofert))"
@@ -237,6 +263,7 @@ rules:
         - "(?<!\\p{L})(?:spełni\\p{L}*( \\p{L}+){0,3} oczekiwa)"
         - "(?<!\\p{L})(?:każdy klient jest dla nas)"
         - "(?<!\\p{L})(?:profesjonaln\\p{L}* (obsług|podejś))"
+      weakPatterns: ["\\bwelcome to\\b", "\\bunlock the\\b", "\\byour journey\\b"]
       minBodyPhrases: 3
       extraPhrases: []
     implementation: { dom: "collect#cliche-copy" }
@@ -256,13 +283,36 @@ rules:
       A filled or bordered element 16-56px high, at most 6 words, with radius of at least half its
       height, ending at most 220px above the H1 and overlapping it horizontally. Skipped: tel: and
       mailto: links, and anything in a nav or [role=banner], or in a header outside the H1's own
-      section or article, that does not also hold the H1.
+      section or article, that does not also hold the H1. Three or more pills in one row are tabs or
+      filters and do not count.
     sources: [IMP, KRB, ADC]
-    params: { minHeight: 16, maxHeight: 56, maxWords: 6, maxGap: 220 }
+    params: { minHeight: 16, maxHeight: 56, maxWords: 6, maxGap: 220, rowSize: 3 }
     implementation: { dom: "collect#eyebrow-pill" }
     falsePositives:
       - A real status badge (for example "Open now" computed from opening hours).
     since: "2026.09"
+
+  - id: section-label
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Small uppercase label above every section heading
+    why: >-
+      A tiny tracked uppercase line ("01 / SERVICES", "HOW WE WORK") above each heading is the reflex
+      that replaced the pill badge. It repeats what the heading says and gives every section the same
+      opening.
+    fix: Delete the labels and let the headings speak. Number sections only when the order carries information.
+    detect: >-
+      At least 3, and at least half, of the visible h1/h2 have directly above them (within 60px,
+      left- or centre-aligned with the heading) an uppercase text of at most 50 characters and 16px,
+      with letter-spacing of 0.02em or more and under 60% of the heading size. Headings inside nav,
+      lists, links and articles do not count.
+    sources: [IMP, OWN]
+    params: { minCount: 3, share: 0.5, maxGap: 60, maxLength: 50, maxFontSize: 16, minTracking: 0.02 }
+    implementation: { dom: "collect#section-label" }
+    falsePositives:
+      - Magazines and catalogues where the label is a real category, or a process whose steps are numbered.
+    since: "2026.12"
 
   - id: accent-word
     kind: dom
@@ -271,7 +321,7 @@ rules:
     title: One italic or serif accent word in a headline
     why: '"Serif italic accent word inside a sans headline" is one of the most frequent patterns in the Krebs study.'
     fix: Keep the headline in one face and style; emphasise with wording, or style the whole line.
-    detect: An em/i/span/strong/mark of 1-3 words inside h1/h2 that is italic or uses another family than the heading.
+    detect: An em/i/span/strong/mark of 1-3 words inside h1/h2 that is italic or uses another family than the heading. Text without letters (a comment count, a price) does not count.
     sources: [KRB, ADC]
     params: { maxWords: 3 }
     implementation: { dom: "collect#accent-word" }

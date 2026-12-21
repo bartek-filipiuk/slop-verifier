@@ -1,5 +1,5 @@
 preset: default
 description: >-
-  Severities exactly as in rules/core.yaml. banned-font is the only P1; everything else is P2
+  Severities exactly as in rules/core.yaml. banned-font (AI-signature faces) is the only P1; everything else is P2
   (fix or justify) or P3 (review).
 rules: {}

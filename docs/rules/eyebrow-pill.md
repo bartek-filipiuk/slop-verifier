@@ -14,7 +14,7 @@ Remove it; put real information (opening hours, price, address) next to the call
 
 ## How it is detected
 
-A filled or bordered element 16-56px high, at most 6 words, with radius of at least half its height, ending at most 220px above the H1 and overlapping it horizontally. Skipped: tel: and mailto: links, and anything in a nav or [role=banner], or in a header outside the H1's own section or article, that does not also hold the H1.
+A filled or bordered element 16-56px high, at most 6 words, with radius of at least half its height, ending at most 220px above the H1 and overlapping it horizontally. Skipped: tel: and mailto: links, and anything in a nav or [role=banner], or in a header outside the H1's own section or article, that does not also hold the H1. Three or more pills in one row are tabs or filters and do not count.
 
 ## Parameters
 
@@ -25,6 +25,7 @@ minHeight: 16
 maxHeight: 56
 maxWords: 6
 maxGap: 220
+rowSize: 3
 ```
 
 ## Known false positives

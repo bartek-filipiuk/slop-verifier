@@ -16,7 +16,7 @@ test('slop.html: every DOM rule fires', { skip, timeout: 120000 }, async () => {
   const { report } = await scan('slop.html')
   const fired = new Set(report.findings.filter((f) => f.evidence.some((e) => e.via === 'dom')).map((f) => f.rule))
   const domRules = loadRuleset().rules.filter((r) => r.kind.includes('dom')).map((r) => r.id)
-  assert.equal(domRules.length, 27)
+  assert.equal(domRules.length, 29)
   for (const id of domRules) assert.ok(fired.has(id), `expected ${id}; fired: ${[...fired].join(', ')}`)
   assert.equal(report.findings[0].rule, 'banned-font')
   assert.equal(report.summary.exitCode, 2)
@@ -60,7 +60,7 @@ test('data-slop-ignore, config exceptions and ignore.selectors are applied and r
 })
 
 test('mobile viewport and stdin HTML', { skip, timeout: 120000 }, async () => {
-  const { report } = await verify({ target: '-', html: '<!doctype html><html><body style="font-family: Poppins, sans-serif"><main><h1>Hej</h1></main></body></html>', cwd: ROOT, configPath: false, viewports: ['mobile'] })
+  const { report } = await verify({ target: '-', html: '<!doctype html><html><body style="font-family: Inter, sans-serif"><main><h1>Hej</h1></main></body></html>', cwd: ROOT, configPath: false, viewports: ['mobile'] })
   assert.equal(report.target.kind, 'stdin')
   assert.deepEqual(report.scope.viewports.map((v) => v.name), ['mobile'])
   assert.equal(report.findings[0].rule, 'banned-font')
@@ -181,14 +181,14 @@ test('@font-face aliases: embedded and local font files resolve to their real fa
     '<body><main><h1>Garden studio</h1><h2>Services</h2><p>Body copy.</p></main></body></html>',
   ].join('\n'))
   const { report } = await verify({ target: path.join(dir, 'index.html'), cwd: dir, configPath: false, viewports: ['desktop'] })
-  const banned = domOnly(report, 'banned-font').map((e) => e.actual)
+  const banned = domOnly(report, 'template-font').map((e) => e.actual)
   assert.ok(banned.some((a) => /"Garden" .*; Garden → Manrope \(from embedded font name table\)/.test(a)), banned.join(' | '))
   const grey = domOnly(report, 'grey-font').map((e) => e.actual)
   assert.ok(grey.some((a) => /Quiet → DM Serif Display \(from name table of quiet\.woff\)/.test(a)), grey.join(' | '))
   assert.equal(report.findings.find((f) => f.rule === 'font-not-loaded'), undefined, 'an alias that resolves is not reported as not loaded')
   const src = report.findings.flatMap((f) => f.evidence.filter((e) => e.via === 'source').map((e) => `${f.rule} ${e.file}:${e.line} ${e.actual}`))
   assert.ok(src.includes('grey-font css/site.css:1 @font-face Quiet → DM Serif Display (from name table of quiet.woff)'), src.join(' | '))
-  assert.ok(src.includes('banned-font index.html:3 @font-face Garden → Manrope (from embedded font name table)'), src.join(' | '))
+  assert.ok(src.includes('template-font index.html:3 @font-face Garden → Manrope (from embedded font name table)'), src.join(' | '))
 })
 
 test('@font-face alias over HTTP: the font response the browser loaded is read, not guessed from the URL', { skip, timeout: 120000 }, async () => {

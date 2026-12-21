@@ -82,6 +82,7 @@
       }
     },
     "errors": { "type": "array", "items": { "type": "string" } },
+    "warnings": { "type": "array", "items": { "type": "string" } },
     "rubric": { "type": "object" }
   },
   "$defs": {

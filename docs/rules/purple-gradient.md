@@ -14,15 +14,15 @@ Use a flat surface or a photo from the brand's world; a gradient only between tw
 
 ## How it is detected
 
-A background gradient with at least two stops in the hue range (default 230-300 degrees, saturation above 0.35), with any computed colour syntax (rgb, oklch, oklab, lab, color(), color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in *-gradient() and Tailwind from-/to- utilities.
+A background gradient with at least two stops in the OKLCH hue range (default 270-325 degrees, HSL saturation above 0.35; pure blue sits at 264 and does not count), with any computed colour syntax (rgb, oklch, oklab, lab, color(), color-mix()) converted to sRGB first; in source, hex, rgb(), oklch() or oklab() stops in *-gradient() and Tailwind from-/to- utilities.
 
 ## Parameters
 
 Override in `slop.config.*` with `rules: { purple-gradient: { params: { … } } }`.
 
 ```yaml
-hueMin: 230
-hueMax: 300
+hueMin: 270
+hueMax: 325
 minSaturation: 0.35
 minStops: 2
 ```

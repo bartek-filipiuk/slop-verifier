@@ -56,7 +56,7 @@ export async function verify(opts = {}) {
   const srcEntries = [...(opts.src ?? [])]
   const domCommon = { viewports: options.viewports, rules: options.rules, matcher, ignoreSelectors: options.ignore.selectors, exceptions: options.exceptions, allowPrivate: !!opts.allowPrivate, timeout: opts.timeout, screenshotDir: opts.screenshotDir ?? null, version: VERSION }
 
-  let dom = { groups: [], pages: [], errors: [] }
+  let dom = { groups: [], pages: [], errors: [], warnings: [] }
   let viewportsUsed = []
   if (kind === 'url') {
     dom = await runDom({ ...domCommon, target: { kind: 'url', value: opts.target }, pages: options.pages })
@@ -94,6 +94,7 @@ export async function verify(opts = {}) {
     findings,
     exceptions,
     ...(errors.length ? { errors } : {}),
+    ...(dom.warnings.length ? { warnings: dom.warnings } : {}),
   }
   assertValid('report', report, 'Report')
   return { report, rules: options.rules }

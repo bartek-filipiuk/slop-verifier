@@ -1,7 +1,7 @@
 {
-  "version": "2026.09",
-  "date": "2026-09-24",
-  "note": "An opinion about overuse in generated pages, not about the quality of the typefaces. Grey-list faces are the usual \"anti-slop\" recommendations, so models fall into them next.",
+  "version": "2026.12",
+  "date": "2026-12-21",
+  "note": "An opinion about overuse in generated pages, not about the quality of the typefaces. \"banned\" (P1) holds only the faces cited as signatures of generated pages; \"template\" (P2) holds faces that are overused but also carried by many real brands. Grey-list faces are the usual \"anti-slop\" recommendations, so models fall into them next.",
   "banned": [
     {
       "family": "Inter",
@@ -65,10 +65,12 @@
         "CB"
       ],
       "note": "Listed among templated display fonts; also an old \"editorial\" recommendation that models pick up immediately."
-    },
+    }
+  ],
+  "template": [
     {
       "family": "Roboto",
-      "group": "ai-signature",
+      "group": "template",
       "sources": [
         "ANT",
         "AISKILL",
@@ -78,7 +80,7 @@
     },
     {
       "family": "Open Sans",
-      "group": "ai-signature",
+      "group": "template",
       "sources": [
         "ANT",
         "AISKILL",
@@ -88,7 +90,7 @@
     },
     {
       "family": "Lato",
-      "group": "ai-signature",
+      "group": "template",
       "sources": [
         "ANT",
         "AISKILL",

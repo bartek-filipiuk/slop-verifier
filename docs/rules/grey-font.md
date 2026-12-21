@@ -22,6 +22,8 @@ Override in `slop.config.*` with `rules: { grey-font: { params: { … } } }`.
 
 ```yaml
 list: "fonts-banlist.json#grey"
+minShare: 0.1
+minHeadingShare: 0.25
 ```
 
 ## Known false positives
@@ -37,7 +39,7 @@ exceptions:
     reason: "Why this is a deliberate decision (brandbook, brief, client request)"
 ```
 
-## Families (banlist 2026.09, 2026-09-24)
+## Families (banlist 2026.12, 2026-12-21)
 
 Bricolage Grotesque, Satoshi, Clash Display, Cabinet Grotesk, General Sans, Newsreader, Crimson Pro, IBM Plex Sans, IBM Plex Serif, IBM Plex Mono, JetBrains Mono, Fira Code, Space Mono, Geist Mono, Inter Tight, Sora, DM Serif Display, Figtree
 

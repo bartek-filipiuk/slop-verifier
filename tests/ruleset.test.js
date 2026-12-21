@@ -5,9 +5,9 @@ import { loadPreset, loadRuleset, loadSources, applyPreset } from '../src/rulese
 
 const ruleset = loadRuleset()
 
-test('ruleset: versioned, 27 rules, unique ids, complete fields', () => {
+test('ruleset: versioned, 29 rules, unique ids, complete fields', () => {
   assert.match(ruleset.rulesetVersion, /^\d{4}\.\d{2}$/)
-  assert.equal(ruleset.rules.length, 27)
+  assert.equal(ruleset.rules.length, 29)
   const ids = ruleset.rules.map((r) => r.id)
   assert.equal(new Set(ids).size, ids.length)
   for (const r of ruleset.rules) {
@@ -19,7 +19,7 @@ test('ruleset: versioned, 27 rules, unique ids, complete fields', () => {
 test('severity table matches the design: banned-font is the only P1 by default', () => {
   const by = (sev) => ruleset.rules.filter((r) => r.severity === sev).map((r) => r.id).sort()
   assert.deepEqual(by('P1'), ['banned-font'])
-  assert.deepEqual(by('P2'), ['accent-word', 'cliche-copy', 'default-palette', 'emoji-icon', 'eyebrow-pill', 'font-not-loaded', 'glassmorphism', 'gradient-text', 'icon-card-grid', 'purple-gradient', 'system-font-only', 'trusted-by', 'unsourced-stat'])
+  assert.deepEqual(by('P2'), ['accent-word', 'cliche-copy', 'default-palette', 'emoji-icon', 'eyebrow-pill', 'font-not-loaded', 'glassmorphism', 'gradient-text', 'icon-card-grid', 'purple-gradient', 'section-label', 'system-font-only', 'template-font', 'trusted-by', 'unsourced-stat'])
   assert.equal(by('P3').length, 13)
 })
 
@@ -35,7 +35,8 @@ test('every rule has a generated doc page', () => {
 
 test('presets: strict promotes, relaxed keeps only P1 + high-confidence P2', () => {
   const strict = Object.fromEntries(applyPreset(ruleset, loadPreset('strict')).map((r) => [r.id, r]))
-  for (const id of ['banned-font', 'system-font-only', 'default-palette', 'gradient-text', 'purple-gradient', 'cliche-copy']) assert.equal(strict[id].severity, 'P1', id)
+  for (const id of ['banned-font', 'template-font', 'system-font-only', 'default-palette', 'gradient-text']) assert.equal(strict[id].severity, 'P1', id)
+  for (const id of ['purple-gradient', 'cliche-copy', 'section-label']) assert.equal(strict[id].severity, 'P2', id)
   assert.equal(strict['grey-font'].severity, 'P2')
   assert.equal(strict['cream-background'].severity, 'P2')
   const relaxed = applyPreset(ruleset, loadPreset('relaxed')).filter((r) => r.enabled).map((r) => r.id).sort()

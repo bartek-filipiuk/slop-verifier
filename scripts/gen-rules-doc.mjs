@@ -33,7 +33,7 @@ export function generateDocs() {
     L.push('## Known false positives', '', ...r.falsePositives.map((f) => `- ${f}`), '')
     L.push('If this finding is a deliberate decision, record it instead of hiding it:', '', '```yaml', 'exceptions:', `  - rule: ${r.id}`, '    selector: ".your-element"   # or path: "src/legacy/**", or neither for the whole rule', '    reason: "Why this is a deliberate decision (brandbook, brief, client request)"', '```', '')
     if (r.id.endsWith('-font')) {
-      const list = r.id === 'banned-font' ? banlist.banned : r.id === 'grey-font' ? banlist.grey : null
+      const list = r.id === 'banned-font' ? banlist.banned : r.id === 'template-font' ? banlist.template : r.id === 'grey-font' ? banlist.grey : null
       if (list) L.push(`## Families (banlist ${banlist.version}, ${banlist.date})`, '', list.map((f) => f.family).join(', '), '')
     }
     L.push('## Sources', '', ...r.sources.map((k) => `- ${sources[k].url ? `[${sources[k].title}](${sources[k].url})` : sources[k].title}`), '')
@@ -46,6 +46,7 @@ export function generateDocs() {
   for (const r of ruleset.rules) R.push(`| \`${r.id}\` | ${r.severity} | ${r.kind} | ${r.detect.replace(/\|/g, '\\|')} | ${r.fix.replace(/\|/g, '\\|')} | ${cite(sources, r.sources)} |`)
   R.push('', `## Font lists (banlist ${banlist.version}, ${banlist.date})`, '')
   R.push(`**Banned (P1):** ${banlist.banned.map((f) => f.family).join(', ')}`, '')
+  R.push(`**Template staples (P2):** ${banlist.template.map((f) => f.family).join(', ')}`, '')
   R.push(`**Grey list (P3):** ${banlist.grey.map((f) => f.family).join(', ')}`, '')
   R.push(`**System faces (system-font-only, P2 when first in headings or main text):** ${banlist.system.join(', ')}`, '')
   R.push('Matching is by whole family name after normalisation, so Inter Tight is not Inter and Geist Mono is not Geist.', '')

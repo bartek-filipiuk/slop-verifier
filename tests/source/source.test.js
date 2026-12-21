@@ -16,9 +16,10 @@ const rulesOf = (hits) => [...new Set(hits.map((h) => h.rule))].sort()
 test('slop fixture: every source rule fires with file:line', async () => {
   const { hits, files } = await runSource([fixture('source/slop')], { ...ctx, root: fixture('source') })
   assert.equal(files, 4)
-  assert.deepEqual(rulesOf(hits), ['banned-font', 'default-palette', 'fade-up-everywhere', 'glassmorphism', 'gradient-text', 'grey-font', 'purple-gradient'])
-  const banned = hits.filter((h) => h.rule === 'banned-font').map((h) => `${h.file}:${h.line}`).sort()
-  assert.deepEqual(banned, ['slop/index.html:4', 'slop/page.tsx:1', 'slop/page.tsx:2', 'slop/tailwind.config.js:5', 'slop/theme.css:3', 'slop/theme.css:6'])
+  assert.deepEqual(rulesOf(hits), ['banned-font', 'default-palette', 'fade-up-everywhere', 'glassmorphism', 'gradient-text', 'grey-font', 'purple-gradient', 'template-font'])
+  const at = (rule) => hits.filter((h) => h.rule === rule).map((h) => `${h.file}:${h.line}`).sort()
+  assert.deepEqual(at('banned-font'), ['slop/page.tsx:1', 'slop/theme.css:3', 'slop/theme.css:6'])
+  assert.deepEqual(at('template-font'), ['slop/index.html:4', 'slop/page.tsx:2', 'slop/tailwind.config.js:5'])
   assert.ok(hits.some((h) => h.rule === 'grey-font' && /Inter Tight/.test(h.actual)), 'Inter Tight is grey, not banned')
   assert.ok(!hits.some((h) => h.rule === 'banned-font' && /Onest/.test(h.actual)))
 })
@@ -151,10 +152,10 @@ test('@font-face aliases: embedded font, local file, font file name; nothing rea
   const { hits, files } = await runSource([path.join(dir, 'site')], { ...ctx, root: dir })
   assert.equal(files, 1)
   assert.deepEqual(hits.filter((h) => /-font$/.test(h.rule)).map((h) => `${h.rule} ${h.file}:${h.line} ${h.actual}`).sort(), [
-    'banned-font site/theme.css:2 @font-face Brand → Manrope (from name table of brand.woff2)',
-    'banned-font site/theme.css:7 @font-face Serif Body → Cormorant Garamond (from font file name cormorant-garamond-latin-400-normal.woff2)',
     'banned-font site/theme.css:9 font-family: "Inter" → "Inter"',
     'grey-font site/theme.css:6 @font-face Quiet → DM Serif Display (from embedded font name table)',
+    'template-font site/theme.css:2 @font-face Brand → Manrope (from name table of brand.woff2)',
+    'template-font site/theme.css:7 @font-face Serif Body → Cormorant Garamond (from font file name cormorant-garamond-latin-400-normal.woff2)',
   ])
 })
 
@@ -214,7 +215,7 @@ test('crafted input stays fast and never stops the scan: 16 MB payload, data: he
   assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`)
   assert.deepEqual({ files, skipped }, { files: 4, skipped: 0 })
   // Unclosed comments are left as text (as before), so all four declarations are read.
-  assert.deepEqual(hits.filter((h) => h.rule === 'banned-font').map((h) => `${h.file}:${h.line}`).sort(), ['comments.css:2', 'export.html:2', 'face.css:2', 'flood.css:2'])
+  assert.deepEqual(hits.filter((h) => ['banned-font', 'template-font'].includes(h.rule)).map((h) => `${h.file}:${h.line}`).sort(), ['comments.css:2', 'export.html:2', 'face.css:2', 'flood.css:2'])
 })
 
 test('scripts are not read past 2 MB raw; HTML and CSS are, up to 20 MB', async () => {

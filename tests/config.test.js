@@ -23,7 +23,7 @@ test('merge order: preset → config → CLI', () => {
   assert.equal(o.preset, 'strict')
   assert.equal(rule(o, 'cream-background').enabled, false)
   assert.equal(rule(o, 'glassmorphism').severity, 'P1')
-  assert.equal(rule(o, 'cliche-copy').severity, 'P1')
+  assert.equal(rule(o, 'gradient-text').severity, 'P1')
   assert.deepEqual(rule(o, 'cliche-copy').params.extraPhrases, ['twój partner w biznesie'])
   assert.ok(rule(o, 'cliche-copy').params.patterns.length >= 1, 'params merge, not replace')
   assert.equal(o.failOn, 'P1')

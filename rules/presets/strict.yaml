@@ -1,14 +1,14 @@
 preset: strict
 description: >-
-  For teams that want a hard gate. Promotes the high-signal P2 rules to P1, every P3 to P2, and
-  refuses --fail-on none.
+  For teams that want a hard gate. Promotes P2 rules that read an exact value (a typeface, a palette
+  colour, background-clip) to P1, every P3 to P2, and refuses --fail-on none. Rules that depend on
+  wording or on a colour range (cliche-copy, purple-gradient) stay P2.
 severityMap: { P3: P2 }
 rules:
+  template-font: { severity: P1 }
   system-font-only: { severity: P1 }
   default-palette: { severity: P1 }
   gradient-text: { severity: P1 }
-  purple-gradient: { severity: P1 }
-  cliche-copy: { severity: P1 }
   grey-font: { severity: P2 }
 failOn: P1
 lockFailOn: true

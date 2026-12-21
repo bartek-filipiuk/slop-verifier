@@ -10,14 +10,14 @@ import { fixture } from './helpers.js'
 
 const m = createMatcher(loadBanlist())
 const font = (name) => readFileSync(fixture(`fonts/${name}`))
-const families = [...m.bannedFamilies(), ...m.greyFamilies()]
+const families = m.listedFamilies()
 
 test('name table: TTF, WOFF (zlib) and WOFF2 (brotli)', () => {
   assert.equal(familyFromFontBytes(font('dm-serif-display-latin-ext.ttf')), 'DM Serif Display')
   assert.equal(familyFromFontBytes(font('dm-serif-display-latin-ext.woff')), 'DM Serif Display')
   // The variable font's legacy family name carries the default instance; classifyReal drops it.
   assert.equal(familyFromFontBytes(font('manrope-vietnamese.woff2')), 'Manrope ExtraLight')
-  assert.deepEqual(classifyReal('Manrope ExtraLight', m), { cls: 'banned', family: 'Manrope' })
+  assert.deepEqual(classifyReal('Manrope ExtraLight', m), { cls: 'template', family: 'Manrope' })
   assert.deepEqual(classifyReal('Inter 18pt', m), { cls: 'banned', family: 'Inter' })
   assert.equal(classifyReal('Archivo', m), null)
 })
@@ -75,7 +75,7 @@ test('resolveAliases: embedded alias resolves, a listed or unlisted real family 
     { family: 'Remote', src: ['https://cdn.example/fonts/Brand-Regular.woff2'] },
   ], m)
   assert.deepEqual([...aliases.keys()], ['garden', 'quiet'])
-  assert.deepEqual(aliases.get('garden'), { alias: 'Garden', real: 'Manrope', via: 'embedded font name table', cls: 'banned' })
+  assert.deepEqual(aliases.get('garden'), { alias: 'Garden', real: 'Manrope', via: 'embedded font name table', cls: 'template' })
   assert.equal(aliases.get('quiet').cls, 'grey')
 })
 

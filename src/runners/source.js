@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { aliasEvidence, fontBudget, resolveAliases } from '../fontfiles.js'
-import { firstFamily } from '../fonts.js'
+import { FONT_RULE, firstFamily } from '../fonts.js'
 
 export const SOURCE_EXT = /\.(css|scss|html|htm|tsx|jsx|js|mjs|ts|vue|svelte|astro)$/i
 const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', '.git', '.svelte-kit', '.astro', '.nuxt', '.output', 'coverage'])
@@ -242,6 +242,18 @@ export function rgbToHsl([r, g, b]) {
   return { h: (h * 60 + 360) % 360, s, l }
 }
 
+/**
+ * OKLCH hue of an sRGB colour. HSL puts pure blue (240) inside the indigo range (239-243); in OKLCH
+ * blues sit at 260-267 and indigo starts at 277, so the two can be told apart.
+ */
+export function oklchHue([r, g, b]) {
+  const [R, G, B] = [r, g, b].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 })
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B)
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B)
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B)
+  return (Math.atan2(0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s) * 180 / Math.PI + 360) % 360
+}
+
 /** Families referenced by a Google Fonts css/css2 URL. */
 export function googleFontFamilies(url) {
   const families = []
@@ -301,22 +313,21 @@ export function scanSource(files, { rules, fonts }) {
       hits.push({ rule, file, line, actual: String(actual).replace(/\s+/g, ' ').trim().slice(0, 200) })
     }
 
-    if (enabled.has('banned-font') || enabled.has('grey-font')) {
+    if (Object.values(FONT_RULE).some((r) => enabled.has(r))) {
       for (const { family, index, actual } of fontMentions(content)) {
-        const cls = fonts.classify(family)
-        if (cls === 'banned' && enabled.has('banned-font')) push('banned-font', index, `${actual} → "${family}"`)
-        else if (cls === 'grey' && enabled.has('grey-font')) push('grey-font', index, `${actual} → "${family}"`)
+        const rule = FONT_RULE[fonts.classify(family)]
+        if (rule && enabled.has(rule)) push(rule, index, `${actual} → "${family}"`)
       }
       for (const a of aliases) {
-        const rule = a.cls === 'banned' ? 'banned-font' : 'grey-font'
+        const rule = FONT_RULE[a.cls]
         if (enabled.has(rule)) push(rule, 0, `@font-face ${aliasEvidence(a)}`, a.line)
       }
     }
 
     if (enabled.has('purple-gradient')) {
-      const { hueMin = 230, hueMax = 300, minSaturation = 0.35, minStops = 2 } = purple
+      const { hueMin = 270, hueMax = 325, minSaturation = 0.35, minStops = 2 } = purple
       // Same alpha threshold as the DOM side: a barely visible tint is not a purple gradient.
-      const inRange = (rgb) => { const { h, s, l } = rgbToHsl(rgb); return rgb[3] > 0.15 && s > minSaturation && l > 0.15 && l < 0.85 && h >= hueMin && h <= hueMax }
+      const inRange = (rgb) => { const { s, l } = rgbToHsl(rgb), h = oklchHue(rgb); return rgb[3] > 0.15 && s > minSaturation && l > 0.15 && l < 0.85 && h >= hueMin && h <= hueMax }
       for (const m of content.matchAll(/(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\([^()]*\))*\)/gi)) {
         const stops = [...m[0].matchAll(COLOR_LITERAL)].map((c) => parseColor(c[0])).filter((c) => c !== null)
         if (stops.filter(inRange).length >= minStops || /\b(indigo|violet|purple|fuchsia)-\d00\b/.test(m[0])) push('purple-gradient', m.index, m[0])

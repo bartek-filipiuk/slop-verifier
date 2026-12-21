@@ -14,13 +14,15 @@ Opaque surfaces with a border or one shadow level. A blurred sticky header is fi
 
 ## How it is detected
 
-backdrop-filter: blur() with a background alpha below 0.9 on an element narrower than 85% of the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM and source).
+backdrop-filter: blur() with a background alpha below 0.9 on an element of at least 160x80px (a panel, not a button) and narrower than 85% of the viewport, outside header, nav, [role=banner], .sticky-cta and a dialog ::backdrop (both DOM and source).
 
 ## Parameters
 
 Override in `slop.config.*` with `rules: { glassmorphism: { params: { … } } }`.
 
 ```yaml
+minWidth: 160
+minHeight: 80
 maxWidthRatio: 0.85
 maxAlpha: 0.9
 ```

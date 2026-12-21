@@ -26,7 +26,9 @@ mean the page was made by AI.
    Private addresses are blocked by default except `localhost`; use `--allow-private` only for your
    own dev server.
 2. **Read `.slop/report.md`.**
-   - **P1**: always fix. Today that is a typeface from the banlist.
+   - **P1**: a typeface from the banlist. On a page you are creating, replace it. On a page that
+     already exists or has a brand, **do not swap the typeface on your own**: it may be the client's
+     identity. Ask, and if it stays, record an exception with the reason.
    - **P2**: fix it, or add an exception with a concrete reason to `slop.config.yaml`:
      ```yaml
      exceptions:

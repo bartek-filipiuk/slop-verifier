@@ -33,7 +33,7 @@ test('--format json,sarif --out writes files', () => {
   const report = JSON.parse(readFileSync(path.join(out, 'report.json'), 'utf8'))
   assert.equal(report.schemaVersion, 1)
   assert.equal(JSON.parse(readFileSync(path.join(out, 'report.sarif'), 'utf8')).version, '2.1.0')
-  assert.match(r.stdout, /P1 1 · P2 4 · P3 2/)
+  assert.match(r.stdout, /P1 1 · P2 5 · P3 2/)
 })
 
 test('configuration errors exit 1: unknown rule, bad fail-on, bad format, strict + none, missing target', () => {

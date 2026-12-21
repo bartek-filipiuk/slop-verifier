@@ -14,7 +14,7 @@ Load a deliberate pair; keep system faces as fallbacks only.
 
 ## How it is detected
 
-The first computed family of a heading or of text inside main is a system/generic family.
+The first computed family of a heading or of text inside main is a system/generic family, used in an h1, or in at least `minShare` of the text elements or `minHeadingShare` of the headings.
 
 ## Parameters
 
@@ -22,6 +22,8 @@ Override in `slop.config.*` with `rules: { system-font-only: { params: { … } }
 
 ```yaml
 list: "fonts-banlist.json#system"
+minShare: 0.1
+minHeadingShare: 0.25
 ```
 
 ## Known false positives

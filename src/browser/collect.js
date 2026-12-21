@@ -101,6 +101,14 @@ export function collect(args) {
     return { h: (h * 60 + 360) % 360, s, l }
   }
   const hexRgb = (hex) => { const h = hex.replace('#', ''); const f = h.length === 3 ? h.replace(/./g, '$&$&') : h; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)) }
+  // OKLCH hue, same maths as oklchHue() in src/runners/source.js: tells pure blue (264) from indigo (277).
+  const oklchHue = ({ r, g, b }) => {
+    const [R, G, B] = [r, g, b].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 })
+    const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B)
+    const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B)
+    const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B)
+    return (Math.atan2(0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s) * 180 / Math.PI + 360) % 360
+  }
   const saturated = (c) => { const x = hsl(c); return c.a > 0.2 && x.s > 0.5 && x.l > 0.2 && x.l < 0.85 }
   const main = document.querySelector('main')
 
@@ -109,7 +117,7 @@ export function collect(args) {
   let reveal = 0
   const glows = [], cards = []
   const pg = P['purple-gradient'] || {}
-  const violet = (c) => { const x = hsl(c); return c.a > 0.15 && x.s > (pg.minSaturation ?? 0.35) && x.l > 0.15 && x.l < 0.85 && x.h >= (pg.hueMin ?? 230) && x.h <= (pg.hueMax ?? 300) }
+  const violet = (c) => { const x = hsl(c), h = oklchHue(c); return c.a > 0.15 && x.s > (pg.minSaturation ?? 0.35) && x.l > 0.15 && x.l < 0.85 && h >= (pg.hueMin ?? 270) && h <= (pg.hueMax ?? 325) }
   const dp = P['default-palette'] || {}
   const palette = (dp.colors || []).map(hexRgb)
   const inPalette = (c) => palette.some(([r, g, b]) => Math.hypot(c.r - r, c.g - g, c.b - b) <= (dp.maxDistance ?? 0))
@@ -123,9 +131,11 @@ export function collect(args) {
       const key = norm(raw)
       const heading = /^H[1-3]$/.test(el.tagName)
       let f = fonts.get(key)
-      if (!f) { f = { family: raw, heading: false, inMain: false, weight: s.fontWeight, elements: 0, variants: {} }; fonts.set(key, f) }
+      if (!f) { f = { family: raw, heading: false, h1: false, inMain: false, weight: s.fontWeight, elements: 0, headings: 0, variants: {} }; fonts.set(key, f) }
       f.elements++
       if (heading) f.heading = true
+      if (el.closest('h1')) f.h1 = true
+      if (el.closest('h1,h2,h3')) f.headings++
       if (main && main.contains(el)) f.inMain = true
       // Exceptions and data-slop-ignore are resolved in Node once the family is classified, so keep
       // the first element for every distinct (exceptions, ignore attribute) combination.
@@ -147,7 +157,7 @@ export function collect(args) {
     if (on('glassmorphism')) {
       const g = P.glassmorphism
       const bf = s.backdropFilter || /** @type {any} */ (s).webkitBackdropFilter
-      if (bf && /blur\(/.test(bf) && r.width < innerWidth * (g.maxWidthRatio ?? 0.85) && !el.closest('header, nav, [role=banner], .sticky-cta') && rgbList(s.backgroundColor).some((c) => c.a > 0 && c.a < (g.maxAlpha ?? 0.9))) add('glassmorphism', el, `backdrop-filter: ${bf}; background: ${s.backgroundColor}`)
+      if (bf && /blur\(/.test(bf) && r.width >= (g.minWidth ?? 160) && r.height >= (g.minHeight ?? 80) && r.width < innerWidth * (g.maxWidthRatio ?? 0.85) && !el.closest('header, nav, [role=banner], .sticky-cta') && rgbList(s.backgroundColor).some((c) => c.a > 0 && c.a < (g.maxAlpha ?? 0.9))) add('glassmorphism', el, `backdrop-filter: ${bf}; background: ${s.backgroundColor}`)
     }
     if (on('gradient-blob')) {
       const b = P['gradient-blob']
@@ -179,7 +189,7 @@ export function collect(args) {
     const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|math|emoji|fangsong|-apple-system|blinkmacsystemfont)$/i.test(f.family)
     let loaded = true
     try { if (!generic && document.fonts) loaded = document.fonts.check(`${f.weight || 400} 16px "${f.family.replace(/"/g, '')}"`, (P['font-not-loaded'] || {}).sample || 'a') } catch { loaded = true }
-    fontList.push({ family: f.family, heading: f.heading, inMain: f.inMain, elements: f.elements, loaded, variants: Object.values(f.variants) })
+    fontList.push({ family: f.family, heading: f.heading, h1: f.h1, inMain: f.inMain, elements: f.elements, headings: f.headings, loaded, variants: Object.values(f.variants) })
   }
 
   // @font-face rules (family + absolute src URLs), so Node can read the real family from the font
@@ -247,7 +257,11 @@ export function collect(args) {
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     // One entry = one phrase (Polish stems cover the inflected forms), so the body-text threshold
     // counts different phrases, not repetitions of the same one.
-    const phrases = [...(c.patterns || []), ...(c.extraPhrases || []).map(esc)].map((p) => new RegExp(p, 'iu'))
+    const strong = [...(c.patterns || []), ...(c.extraPhrases || []).map(esc)]
+    // Weak phrases ("Welcome to GOV.UK", "Plan your journey") are ordinary words on their own: they
+    // count only next to another phrase, and never towards the body-text threshold.
+    const phrases = [...strong, ...(c.weakPatterns || [])].map((p) => new RegExp(p, 'iu'))
+    const weak = (f) => f.i >= strong.length
     // Matches sorted left to right; the reported phrase runs to the end of its last word (stems are partial).
     const find = (t) => phrases.map((re, i) => ({ i, m: re.exec(t) })).filter((x) => x.m)
       .map(({ i, m }) => ({ i, at: m.index, phrase: m[0] + /^\p{L}*/u.exec(t.slice(m.index + m[0].length))[0] })).sort((a, b) => a.at - b.at)
@@ -260,8 +274,10 @@ export function collect(args) {
     if (title) targets.push({ el: title, t: clean(document.title), where: 'title ' })
     if (meta) targets.push({ el: meta, t: clean(meta.getAttribute('content') || ''), where: 'meta description ' })
     const used = new Set()
-    for (const { el, t, where } of targets) {
-      const found = find(t)
+    const matches = targets.map((x) => ({ ...x, found: find(x.t) }))
+    const alone = new Set(matches.flatMap((x) => x.found.map((f) => f.i))).size < 2
+    for (const { el, t, where, found: matched } of matches) {
+      const found = alone ? matched.filter((f) => !weak(f)) : matched
       for (const f of found) used.add(f.i)
       if (found.length) add('cliche-copy', el, `"${found[0].phrase}" in ${where}${excerpt(t, found[0].at)}`)
     }
@@ -288,7 +304,7 @@ export function collect(args) {
     for (const el of all) {
       if (!directText(el) || el.closest(quoted) || targets.some((x) => x.el === el) || !visible(el)) continue
       const t = ownText(el)
-      for (const f of find(t)) if (!used.has(f.i) && !body.has(f.i)) body.set(f.i, { el, phrase: f.phrase, t, at: f.at })
+      for (const f of find(t)) if (!weak(f) && !used.has(f.i) && !body.has(f.i)) body.set(f.i, { el, phrase: f.phrase, t, at: f.at })
     }
     const distinct = used.size + body.size
     if (distinct >= (c.minBodyPhrases ?? 3)) for (const { el, phrase, t, at } of body.values()) add('cliche-copy', el, `"${phrase}" in ${excerpt(t, at)} (${distinct} different stock phrases on the page)`)
@@ -297,8 +313,19 @@ export function collect(args) {
   if (on('eyebrow-pill') && h1) {
     const e = P['eyebrow-pill']
     const hr = h1.getBoundingClientRect()
-    for (const el of document.body.querySelectorAll('span,div,p,a,small,strong,em,b')) {
-      if (el.contains(h1) || h1.contains(el) || !visible(el)) continue
+    const isPill = (el, r = el.getBoundingClientRect()) => {
+      if (r.height < (e.minHeight ?? 16) || r.height > (e.maxHeight ?? 56) || r.width < 40 || r.width > 600) return false
+      const s = getComputedStyle(el)
+      return (rgbList(s.backgroundColor).some((c) => c.a > 0.05) || parseFloat(s.borderTopWidth) > 0) && parseFloat(s.borderTopLeftRadius) >= r.height / 2 - 1
+    }
+    const candidates = [...document.body.querySelectorAll('span,div,p,a,small,strong,em,b,button')]
+    // Three or more pills in one row are tabs, filters or a category bar, not a badge.
+    const inPillRow = (el, r) => {
+      const row = candidates.filter((x) => { const q = x.getBoundingClientRect(); return Math.abs(q.top - r.top) <= 4 && Math.abs(q.height - r.height) <= 4 && isPill(x, q) && visible(x) })
+      return row.filter((x) => !row.some((y) => y !== x && y.contains(x))).length >= (e.rowSize ?? 3)
+    }
+    for (const el of candidates) {
+      if (el.tagName === 'BUTTON' || el.contains(h1) || h1.contains(el) || !visible(el)) continue
       // Site chrome above the hero (a phone or e-mail button in the header bar) is not an eyebrow.
       // A header is chrome only outside the H1's own section or article (and never when it holds
       // the H1): <section class="hero"><header><span>New</span></header><h1> is still checked.
@@ -308,11 +335,34 @@ export function collect(args) {
       const isChrome = chrome && !chrome.contains(h1) && !(chrome.matches('header') && heroBlock && heroBlock.contains(h1))
       if (isChrome || el.closest('a[href^="tel:" i], a[href^="mailto:" i]')) continue
       const r = el.getBoundingClientRect(), t = text(el)
-      if (!t || r.height < (e.minHeight ?? 16) || r.height > (e.maxHeight ?? 56) || r.width < 40 || r.width > 600 || t.split(' ').length > (e.maxWords ?? 6)) continue
+      if (!t || t.split(' ').length > (e.maxWords ?? 6)) continue
       if (r.bottom > hr.top + 2 || hr.top - r.bottom > (e.maxGap ?? 220) || r.right < hr.left || r.left > hr.right) continue
-      const s = getComputedStyle(el)
-      const filled = rgbList(s.backgroundColor).some((c) => c.a > 0.05) || parseFloat(s.borderTopWidth) > 0
-      if (filled && parseFloat(s.borderTopLeftRadius) >= r.height / 2 - 1) { add('eyebrow-pill', el, `${Math.round(r.width)}x${Math.round(r.height)}px radius ${s.borderTopLeftRadius}; ${JSON.stringify(t)}`); break }
+      if (isPill(el, r) && !inPillRow(el, r)) { add('eyebrow-pill', el, `${Math.round(r.width)}x${Math.round(r.height)}px radius ${getComputedStyle(el).borderTopLeftRadius}; ${JSON.stringify(t)}`); break }
+    }
+  }
+
+  if (on('section-label')) {
+    const l = P['section-label']
+    // Headings of list items, cards and articles are left out: a category above a news title is
+    // information, a label above every page section is a template.
+    const heads = [...document.querySelectorAll('h1,h2')].filter((h) => visible(h) && !h.closest('nav, li, a, article') && !skipped(h))
+    const labels = heads.length < (l.minCount ?? 3) ? [] : all.filter((el) => {
+      if (!directText(el) || el.closest('nav, h1, h2, h3') || !visible(el)) return false
+      const t = text(el), s = getComputedStyle(el), size = parseFloat(s.fontSize)
+      return t.length <= (l.maxLength ?? 50) && /\p{L}{2}/u.test(t) && (s.textTransform === 'uppercase' || t === t.toUpperCase()) && size <= (l.maxFontSize ?? 16) && (parseFloat(s.letterSpacing) || 0) >= size * (l.minTracking ?? 0.02)
+    })
+    const found = []
+    for (const h of heads) {
+      const hr = h.getBoundingClientRect(), size = parseFloat(getComputedStyle(h).fontSize)
+      const label = labels.find((el) => {
+        const r = el.getBoundingClientRect()
+        const aligned = Math.abs(r.left - hr.left) < 40 || Math.abs(r.left + r.width / 2 - hr.left - hr.width / 2) < 40
+        return aligned && r.bottom <= hr.top + 4 && hr.top - r.bottom < (l.maxGap ?? 60) && parseFloat(getComputedStyle(el).fontSize) < size * 0.6
+      })
+      if (label) found.push({ h, label })
+    }
+    if (found.length >= (l.minCount ?? 3) && found.length / heads.length >= (l.share ?? 0.5)) {
+      for (const { h, label } of found) add('section-label', label, `${JSON.stringify(text(label))} above ${JSON.stringify(text(h).slice(0, 60))} (${found.length}/${heads.length} section headings have one)`)
     }
   }
 
@@ -323,7 +373,8 @@ export function collect(args) {
       const hs = getComputedStyle(h)
       for (const child of h.querySelectorAll('em,i,span,strong,mark')) {
         const cs = getComputedStyle(child), words = text(child).split(' ').filter(Boolean).length
-        if (!words || words > maxWords || text(h).split(' ').length < words + 2) continue
+        // A comment count or a price set apart in the heading is data, not an accent word.
+        if (!words || !/\p{L}/u.test(text(child)) || words > maxWords || text(h).split(' ').length < words + 2) continue
         if ((cs.fontStyle === 'italic' && hs.fontStyle !== 'italic') || norm(cs.fontFamily.split(',')[0]) !== norm(hs.fontFamily.split(',')[0])) { add('accent-word', child, `"${text(child)}" font-style: ${cs.fontStyle}; family: ${cs.fontFamily.split(',')[0]}`); break }
       }
     }

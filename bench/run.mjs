@@ -4,9 +4,11 @@
  * and prints a Markdown table for the README.
  *
  *   node bench/run.mjs [--checkout DIR] [--update-readme] [--shots] [--out bench/out]
+ *   node bench/run.mjs --control [--update-readme]
  *
  * Without --checkout the target repo is cloned into a temp directory and checked out at the pinned
- * sha. --shots writes before/after hero images (1440px) into docs/img/.
+ * sha. --shots writes before/after hero images (1440px) into docs/img/. --control scans the
+ * human-designed sites from targets.json instead and counts how many of them each rule fires on.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -18,7 +20,46 @@ import { verify, VERSION } from '../src/index.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const targets = JSON.parse(readFileSync(new URL('targets.json', import.meta.url), 'utf8'))
-const { values } = parseArgs({ options: { checkout: { type: 'string' }, 'update-readme': { type: 'boolean' }, shots: { type: 'boolean' }, out: { type: 'string', default: path.join(ROOT, 'bench/out') } } })
+const { values } = parseArgs({ options: { checkout: { type: 'string' }, 'update-readme': { type: 'boolean' }, shots: { type: 'boolean' }, control: { type: 'boolean' }, out: { type: 'string', default: path.join(ROOT, 'bench/out') } } })
+
+const updateReadme = (mark, table) => {
+  const readmePath = path.join(ROOT, 'README.md')
+  const readme = readFileSync(readmePath, 'utf8')
+  const re = new RegExp(`(<!-- ${mark}:start -->\\n)[\\s\\S]*?(\\n<!-- ${mark}:end -->)`)
+  if (!re.test(readme)) throw new Error(`README.md has no <!-- ${mark}:start --> / <!-- ${mark}:end --> markers`)
+  writeFileSync(readmePath, readme.replace(re, (_, a, b) => a + table + b))
+  process.stderr.write(`README.md ${mark} table updated\n`)
+}
+
+if (values.control) {
+  const queue = [...targets.controls], scanned = [], failed = []
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let url; (url = queue.shift());) {
+      try {
+        const { report } = await verify({ target: url, configPath: false, preset: 'default', viewports: ['desktop'], timeout: 20000 })
+        if (report.errors?.length) failed.push({ url, error: report.errors[0] })
+        else scanned.push({ url, summary: report.summary, warnings: report.warnings ?? [], findings: report.findings })
+      } catch (error) { failed.push({ url, error: error.message.split('\n')[0] }) }
+    }
+  }))
+  const byRule = new Map()
+  for (const s of scanned) for (const f of s.findings) byRule.set(f.rule, { severity: f.severity, n: (byRule.get(f.rule)?.n ?? 0) + 1 })
+  const share = (n) => `${n} (${Math.round(100 * n / scanned.length)}%)`
+  const table = [
+    `Run ${new Date().toISOString().slice(0, 10)} · preset \`default\` · home page, desktop 1440×900 · ${scanned.length} sites scanned, ${failed.length} could not be`,
+    '',
+    `Sites with a P1: **${share(scanned.filter((s) => s.summary.P1).length)}** · with a P2: **${share(scanned.filter((s) => s.summary.P2).length)}**`,
+    '',
+    '| Rule | Level | Sites it fires on |', '|---|---|---:|',
+    ...[...byRule].sort((a, b) => a[1].severity.localeCompare(b[1].severity) || b[1].n - a[1].n).map(([rule, r]) => `| \`${rule}\` | ${r.severity} | ${r.n} |`),
+  ].join('\n')
+  mkdirSync(values.out, { recursive: true })
+  writeFileSync(path.join(values.out, 'control.json'), `${JSON.stringify({ scanned, failed }, null, 2)}\n`)
+  process.stdout.write(`${table}\n`)
+  for (const f of failed) process.stderr.write(`not scanned: ${f.url} ${f.error}\n`)
+  if (values['update-readme']) updateReadme('control', table)
+  process.exit(0)
+}
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 let checkout = values.checkout
@@ -63,14 +104,7 @@ writeFileSync(path.join(values.out, 'results.json'), `${JSON.stringify({ date, v
 writeFileSync(path.join(values.out, 'RESULTS.md'), `${table}\n`)
 process.stdout.write(`${table}\n`)
 
-if (values['update-readme']) {
-  const readmePath = path.join(ROOT, 'README.md')
-  const readme = readFileSync(readmePath, 'utf8')
-  const re = /(<!-- bench:start -->\n)[\s\S]*?(\n<!-- bench:end -->)/
-  if (!re.test(readme)) throw new Error('README.md has no <!-- bench:start --> / <!-- bench:end --> markers')
-  writeFileSync(readmePath, readme.replace(re, `$1${table}$2`))
-  process.stderr.write('README.md benchmark table updated\n')
-}
+if (values['update-readme']) updateReadme('bench', table)
 
 if (values.shots) {
   const { chromium } = await import('playwright')

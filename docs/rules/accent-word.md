@@ -14,7 +14,7 @@ Keep the headline in one face and style; emphasise with wording, or style the wh
 
 ## How it is detected
 
-An em/i/span/strong/mark of 1-3 words inside h1/h2 that is italic or uses another family than the heading.
+An em/i/span/strong/mark of 1-3 words inside h1/h2 that is italic or uses another family than the heading. Text without letters (a comment count, a price) does not count.
 
 ## Parameters
 
