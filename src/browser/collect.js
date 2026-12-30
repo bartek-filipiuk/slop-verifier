@@ -520,5 +520,195 @@ export function collect(args) {
   if (on('fade-up-everywhere') && reveal >= (P['fade-up-everywhere'].minCount ?? 8)) add('fade-up-everywhere', document.body, `${reveal} elements with reveal/fade-up hooks`)
   if (on('neon-glow') && glows.length >= (P['neon-glow'].minCount ?? 3)) add('neon-glow', glows[0], `${glows.length} elements with saturated glow shadows`)
 
+  // Code samples are the one place where a prompt, a path or a command is content, not costume.
+  const codeBlock = 'pre, code, kbd, samp, textarea, [class*=highlight], [class*=language-], [class*=terminal-window i]'
+  if (on('terminal-costume')) {
+    const t0 = P['terminal-costume']
+    const cues = new Map()
+    const cue = (kind, el, actual) => { if (!cues.has(kind)) cues.set(kind, { el, actual }) }
+    const shell = new RegExp(t0.shellPattern, 'i')
+    for (const el of all) {
+      if (cues.size >= 3) break
+      if (el.closest(codeBlock) || !visible(el)) continue
+      if (!cues.has('caret')) {
+        // A blinking caret: an endless step animation (or one named blink/caret/cursor) on the element or its ::after/::before.
+        for (const pseudo of [null, '::after', '::before']) {
+          const s = getComputedStyle(el, pseudo)
+          if (pseudo && (s.content === 'none' || s.content === 'normal')) continue
+          if (s.animationName === 'none' || s.animationIterationCount !== 'infinite') continue
+          if (/steps\(|step-(start|end)/.test(s.animationTimingFunction) || /blink|caret|cursor/i.test(s.animationName)) { cue('caret', el, `blinking caret${pseudo ? ` (${pseudo})` : ''}: animation ${s.animationName} ${s.animationTimingFunction} infinite`); break }
+        }
+        // The scan runs with reduced motion, which well-made pages honour by stopping the blink, so a
+        // caret is also recognised by its shape: a solid bar after a heading's text.
+        if (!cues.has('caret') && /^H[1-3]$/.test(el.tagName)) {
+          const size = parseFloat(getComputedStyle(el).fontSize)
+          const last = el.lastElementChild && !text(el.lastElementChild) ? el.lastElementChild : null
+          /** @type {Array<[Element, string | null]>} */
+          const spots = [[el, '::after']]
+          if (last) spots.push([last, null])
+          for (const [node, pseudo] of spots) {
+            const s = getComputedStyle(node, pseudo)
+            if (pseudo && !/^"(|_|\||▌|█)"$/.test(s.content)) continue
+            const w = parseFloat(s.width), h = parseFloat(s.height)
+            if (w >= 2 && w <= size * 0.9 && h >= size * 0.5 && rgbList(s.backgroundColor).some((c) => c.a > 0.5)) { cue('caret', node, `caret bar after the heading${pseudo ? ` (${pseudo})` : ''}: ${Math.round(w)}x${Math.round(h)}px`); break }
+          }
+        }
+      }
+      if (!directText(el)) continue
+      const t = text(el)
+      if (t.length > 80) continue
+      // A lone prompt glyph; "$" counts only when no price follows it.
+      if (/^(\$|>_|❯|➜|λ)$/.test(t)) {
+        const next = el.nextElementSibling
+        if (t !== '$' || !(next && /^\d/.test(text(next)))) cue('prompt', el, `prompt glyph ${JSON.stringify(t)}`)
+      } else if (shell.test(t)) cue('shell', el, `shell text ${JSON.stringify(t.slice(0, 60))}`)
+    }
+    if (cues.size >= (t0.minCues ?? 2)) {
+      const list = [...cues.values()]
+      for (const c of list) add('terminal-costume', c.el, `${c.actual} (${list.length} terminal cues outside code blocks)`)
+    }
+  }
+
+  if (on('status-dot-badge')) {
+    const b = P['status-dot-badge']
+    const badges = []
+    const dotLike = (el, pseudo, w, h) => {
+      const s = getComputedStyle(el, pseudo)
+      if (pseudo && (s.content === 'none' || s.content === 'normal')) return false
+      const pw = pseudo ? parseFloat(s.width) : w, ph = pseudo ? parseFloat(s.height) : h
+      return pw >= (b.minDot ?? 4) && pw <= (b.maxDot ?? 12) && Math.abs(pw - ph) <= 1 && parseFloat(s.borderTopLeftRadius) >= pw / 2 - 1 && rgbList(s.backgroundColor).some((c) => c.a > 0.5 && hsl(c).s > 0.3)
+    }
+    for (const el of all) {
+      if (!visible(el) || (!directText(el) && !el.children.length)) continue
+      const r = el.getBoundingClientRect()
+      if (r.height > (b.maxHeight ?? 44) || r.top + scrollY > innerHeight * (b.maxTop ?? 1.25)) continue
+      const t = text(el)
+      if (!t || !/\p{L}{2}/u.test(t) || t.split(' ').length > (b.maxWords ?? 5)) continue
+      // The dot leads the text (first child or ::before); a dot after a label is a notification mark.
+      const first = el.firstElementChild
+      const kid = first && !text(first) && dotLike(first, null, first.getBoundingClientRect().width, first.getBoundingClientRect().height) ? first : null
+      const pseudo = !kid && dotLike(el, '::before') ? '::before' : null
+      if (kid || pseudo) badges.push({ el, t, how: kid ? 'dot element' : `${pseudo} dot` })
+    }
+    // Many dots are a status page or a legend; one or two in the first screen are decoration.
+    const top = badges.filter((x) => !badges.some((y) => y !== x && x.el.contains(y.el)))
+    if (top.length && top.length <= (b.maxBadges ?? 2)) for (const x of top) add('status-dot-badge', x.el, `${JSON.stringify(x.t)} with a coloured ${x.how}`)
+  }
+
+  if (on('stat-strip')) {
+    const st = P['stat-strip']
+    const value = /^[~≈]?\s*\d[\d\s.,:/]*\s*(\+|%|k|h|x|×|zł|pln)?$/i
+    const groups = new Map()
+    for (const el of all) {
+      if (!directText(el) || !visible(el) || el.closest('table, nav, footer, form, li li')) continue
+      const t = text(el)
+      if (t.length > 10 || !value.test(t)) continue
+      if (el.getBoundingClientRect().top + scrollY > innerHeight * (st.maxTop ?? 1.25)) continue
+      // The stat item: the nearest ancestor that also holds a short label.
+      let item = el
+      for (let i = 0; i < 3 && item.parentElement && text(item) === t; i++) item = item.parentElement
+      const label = text(item).replace(t, '').trim()
+      if (!label || label.length > (st.maxLabel ?? 40) || !/\p{L}{2}/u.test(label) || !item.parentElement) continue
+      const list = groups.get(item.parentElement) || []
+      if (!list.includes(item)) list.push(item)
+      groups.set(item.parentElement, list)
+    }
+    for (const [parent, items] of groups) {
+      const tops = items.map((x) => Math.round(x.getBoundingClientRect().top))
+      if (items.length >= (st.minItems ?? 3) && Math.max(...tops) - Math.min(...tops) <= 8) { add('stat-strip', parent, `${items.length} number + label tiles in a row in the first screen: ${items.map((x) => JSON.stringify(text(x).slice(0, 30))).join(', ')}`); break }
+    }
+  }
+
+  if (on('rule-of-three') && main) {
+    const r3 = P['rule-of-three']
+    let blocks = [...main.children]
+    while (blocks.length === 1) blocks = [...blocks[0].children]
+    // News items (article) are content, not page sections.
+    blocks = blocks.flatMap((e) => getComputedStyle(e).display === 'contents' ? [...e.children] : [e]).filter((e) => visible(e) && e.tagName !== 'ARTICLE')
+    // The main repeated group of a section: siblings with the same tag and class, each with real text.
+    const groupOf = (section) => {
+      let best = null
+      for (const p of [section, ...section.querySelectorAll('*')]) {
+        const kids = [...p.children].filter((c) => visible(c) && !/^H[1-6]$/.test(c.tagName))
+        // Paragraphs of prose are not a group of items.
+        if (kids.length < 2 || kids.length > 8 || kids[0].tagName === 'P') continue
+        const k0 = kids[0]
+        // Classes are compared without digits, so stagger-1 / stagger-2 / stagger-3 are one group.
+        const cls = (c) => String(c.className).replace(/\d+/g, '')
+        if (!kids.every((c) => c.tagName === k0.tagName && cls(c) === cls(k0) && text(c).length >= (r3.minText ?? 20))) continue
+        // Dated items are a feed (news, posts, events): the editor fills the slots, not a template count.
+        if (kids.some((c) => c.querySelector('time') || /\b\d{1,2}[./-]\d{1,2}[./-](\d{2}|\d{4})\b|\b(19|20)\d{2}\b/.test(text(c)))) continue
+        const size = kids.reduce((n, c) => n + text(c).length, 0)
+        if (!best || size > best.size) best = { p, n: kids.length, size }
+      }
+      return best
+    }
+    const grouped = blocks.map((s) => ({ s, g: groupOf(s) })).filter((x) => x.g)
+    const triads = grouped.filter((x) => x.g.n === 3)
+    if (triads.length >= (r3.minSections ?? 3) && triads.length / grouped.length >= (r3.share ?? 0.6)) {
+      add('rule-of-three', main, `${triads.length}/${grouped.length} sections with repeated items show exactly three: ${triads.map((x) => JSON.stringify(text(x.s.querySelector('h1,h2,h3') || x.s).slice(0, 30))).join(', ')}`)
+    }
+  }
+
+  if (on('tag-chips')) {
+    const tc = P['tag-chips']
+    const perCard = new Map(), cardOf = new Map()
+    for (const el of all) {
+      if (!directText(el) || !visible(el) || el.closest('nav, header, footer, form')) continue
+      const t = text(el), r = el.getBoundingClientRect(), s = getComputedStyle(el)
+      if (!t || t.length > (tc.maxLength ?? 24) || r.height < 14 || r.height > (tc.maxHeight ?? 36) || r.width > 220) continue
+      if (!(rgbList(s.backgroundColor).some((c) => c.a > 0.05) || parseFloat(s.borderTopWidth) > 0)) continue
+      // Chips of one card share a parent, so the climb runs once per parent.
+      if (!cardOf.has(el.parentElement)) {
+        let card = el.parentElement
+        for (let i = 0; card && i < 5 && !card.querySelector('h2,h3,h4'); i++) card = card.parentElement
+        // Widen to the whole card: climb while the parent still holds only this card's heading.
+        while (card && card.parentElement && card.parentElement !== main && card.parentElement !== document.body && card.parentElement.querySelectorAll('h2,h3,h4').length === 1) card = card.parentElement
+        cardOf.set(el.parentElement, card)
+      }
+      const card = cardOf.get(el.parentElement)
+      if (!card || !card.parentElement || card === main || card === document.body) continue
+      const list = perCard.get(card) || []
+      list.push(t)
+      perCard.set(card, list)
+    }
+    const byParent = new Map()
+    for (const [card, chips] of perCard) if (chips.length >= (tc.minChips ?? 3)) byParent.set(card.parentElement, [...(byParent.get(card.parentElement) || []), { card, chips }])
+    for (const [parent, cards] of byParent) {
+      if (cards.length >= (tc.minCards ?? 3)) { add('tag-chips', parent, `${cards.length} cards each open with ${Math.min(...cards.map((c) => c.chips.length))}+ tag chips, e.g. ${cards[0].chips.slice(0, 5).join(', ')}`); break }
+    }
+  }
+
+  if (on('placeholder-content')) {
+    const pc = P['placeholder-content']
+    const res = (pc.patterns || []).map((p) => new RegExp(p, 'iu'))
+    const seen = new Set()
+    for (const el of all) {
+      if (!directText(el) || !visible(el) || el.closest(`${codeBlock}, label`)) continue
+      const t = text(el)
+      if (t.length > 300) continue
+      const hit = res.find((re) => re.test(t))
+      if (hit) { const m = hit.exec(t)[0]; if (!seen.has(m.toLowerCase())) { seen.add(m.toLowerCase()); add('placeholder-content', el, `placeholder ${JSON.stringify(m)} in ${JSON.stringify(t.slice(0, 80))}`) } continue }
+      // A name repeated as its own tagline ("Acme" / "Acme") in the header or footer.
+      const prev = el.previousElementSibling
+      if (prev && el.closest('header, footer') && t.length >= 3 && t.length <= 40 && text(prev) === t && (prev.tagName !== el.tagName || getComputedStyle(prev).fontSize !== getComputedStyle(el).fontSize)) add('placeholder-content', el, `${JSON.stringify(t)} repeats the line above it as its description`)
+    }
+    for (const a of document.querySelectorAll('a[href^="mailto:" i], a[href^="tel:" i]')) {
+      const href = a.getAttribute('href') || ''
+      if (visible(a) && /@example\.(com|org|net)\b|@(test|domain|email)\.com\b|^tel:\+?(1)?[\s-]?(\(?555\)?|123[\s-]?456[\s-]?78)/i.test(href)) add('placeholder-content', a, `placeholder link ${href.slice(0, 60)}`)
+    }
+  }
+
+  if (on('english-slogan') && h1) {
+    const lang = (document.documentElement.lang || '').toLowerCase()
+    const es = P['english-slogan']
+    if (lang && !lang.startsWith('en')) {
+      const t = text(h1), words = t.toLowerCase().match(/[\p{L}\d][\p{L}\d'-]*/gu) || []
+      const known = new Set(es.words || [])
+      const share = words.length ? words.filter((w) => known.has(w)).length / words.length : 0
+      if (!/[^\x00-\x7F]/.test(t) && words.length >= 2 && words.length <= (es.maxWords ?? 8) && share >= (es.minShare ?? 0.6)) add('english-slogan', h1, `h1 ${JSON.stringify(t)} is English on a page with lang="${lang}"`)
+    }
+  }
+
   return { hits, fonts: fontList, faces, unreadSheets, ignored }
 }

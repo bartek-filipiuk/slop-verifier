@@ -17,6 +17,9 @@ npx slop-verifier http://localhost:3000 --src ./src --format json,md --out .slop
 npx slop-verifier ./src --format json,md --out .slop
 # Compare before/after
 npx slop-verifier diff .slop/report.json .slop-after/report.json
+# Person marks findings fix or keep, then apply (keep → config exception, fix → checklist)
+npx slop-verifier review .slop/report.json --out .slop/review.yaml
+npx slop-verifier review --apply .slop/review.yaml --todo .slop/fix.md
 # Manual rubric
 npx slop-verifier rubric --template > rubric.json
 npx slop-verifier rubric --answers rubric.json --merge .slop/report.json
@@ -33,6 +36,7 @@ little visible text means: check that the real page rendered before you report "
 - **P2**: fix, or add an exception with a concrete reason to `slop.config.yaml`
   (`exceptions: [{ rule, selector | path, reason }]`). Exceptions stay visible in the report.
 - **P3**: review only.
+- In a review file, `keep` and its reason are the person's decision: never fill them in yourself.
 
 ## Rules
 

@@ -16,7 +16,7 @@ test('slop.html: every DOM rule fires', { skip, timeout: 120000 }, async () => {
   const { report } = await scan('slop.html')
   const fired = new Set(report.findings.filter((f) => f.evidence.some((e) => e.via === 'dom')).map((f) => f.rule))
   const domRules = loadRuleset().rules.filter((r) => r.kind.includes('dom')).map((r) => r.id)
-  assert.equal(domRules.length, 29)
+  assert.equal(domRules.length, 36)
   for (const id of domRules) assert.ok(fired.has(id), `expected ${id}; fired: ${[...fired].join(', ')}`)
   assert.equal(report.findings[0].rule, 'banned-font')
   assert.equal(report.summary.exitCode, 2)
@@ -29,6 +29,12 @@ test('clean.html: no P1/P2 (and nothing at all)', { skip, timeout: 120000 }, asy
   const { report } = await scan('clean.html')
   assert.deepEqual(report.findings.filter((f) => f.severity !== 'P3').map((f) => f.rule), [])
   assert.equal(report.findings.length, 0)
+})
+
+test('new-rules-guard.html: code blocks, prices, sentences, trailing dots, dated feeds and English pages do not fire the 2026.12 heuristics', { skip, timeout: 120000 }, async () => {
+  const { report } = await scan('new-rules-guard.html')
+  const fresh = ['terminal-costume', 'status-dot-badge', 'stat-strip', 'rule-of-three', 'tag-chips', 'placeholder-content', 'english-slogan']
+  assert.deepEqual(report.findings.filter((f) => fresh.includes(f.rule)).map((f) => `${f.rule}: ${f.evidence[0].actual}`), [])
 })
 
 test('header-blur.html: blurred header, nav, banner and sticky CTA are not glassmorphism', { skip, timeout: 120000 }, async () => {

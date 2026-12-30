@@ -263,6 +263,7 @@ rules:
         - "(?<!\\p{L})(?:spełni\\p{L}*( \\p{L}+){0,3} oczekiwa)"
         - "(?<!\\p{L})(?:każdy klient jest dla nas)"
         - "(?<!\\p{L})(?:profesjonaln\\p{L}* (obsług|podejś))"
+        - "(?<!\\p{L})(?:zero spamu|bez spamu|same konkrety)"
       weakPatterns: ["\\bwelcome to\\b", "\\bunlock the\\b", "\\byour journey\\b"]
       minBodyPhrases: 3
       extraPhrases: []
@@ -564,3 +565,173 @@ rules:
     falsePositives:
       - Storytelling pages where the sequence is the content.
     since: "2026.09"
+
+  - id: terminal-costume
+    kind: dom
+    severity: P3
+    confidence: medium
+    title: Terminal costume outside code
+    why: >-
+      A blinking caret after the headline, a lone "$" or "❯" prompt, "~/something" paths and "tail -f"
+      in labels: the model's picture of "a developer's page". It dresses the page up as a terminal
+      instead of saying what the visitor gets.
+    fix: >-
+      Keep at most one terminal motif if the product really is a CLI, and show a real command in a real
+      code block. Drop the caret and the fake prompts from headings, labels and form fields.
+    detect: >-
+      At least `minCues` different cues outside pre, code, kbd, samp and syntax-highlighted blocks: an
+      element or ::after/::before with an endless steps() animation (or one named blink, caret or
+      cursor), or, since the scan runs with reduced motion, a solid bar at most 0.9em wide as the ::after
+      or empty last child of an h1-h3; an element whose whole text is a prompt glyph ($, >_, ❯, ➜, λ; "$" not followed by a
+      price); a short text matching `shellPattern` (home paths, tail -f, $ command, npm install, sudo).
+    sources: [OWN]
+    params: { minCues: 2, shellPattern: "(^|\\s)(~\\/[\\w.-]*|\\$ [a-z][\\w-]*|tail -f\\b|npm (i|install|run) |sudo |>_)" }
+    implementation: { dom: "collect#terminal-costume" }
+    falsePositives:
+      - Developer tools and CLIs whose product is the terminal (put the motif in one place and record it).
+    since: "2026.12"
+
+  - id: status-dot-badge
+    kind: dom
+    severity: P3
+    confidence: medium
+    title: Coloured status dot badge
+    why: >-
+      A small coloured dot next to "Available for work", "Now in beta" or "Building in public" in the
+      first screen. Generators add it because it looks alive in a screenshot; it rarely reports a real
+      status.
+    fix: >-
+      Remove it, or tie it to a real, current state (a booking calendar with free dates, a release
+      date) and say the fact in words.
+    detect: >-
+      In the first `maxTop` viewport heights, an element of at most `maxHeight` px with a short text
+      (at most `maxWords` words) starts with a round, saturated dot of `minDot`-`maxDot` px: an empty
+      first child or ::before (a dot after a label is a notification mark). Only when the page has at most `maxBadges` of them (many dots are a status
+      page or a legend).
+    sources: [OWN]
+    params: { minDot: 4, maxDot: 12, maxHeight: 44, maxWords: 5, maxTop: 1.25, maxBadges: 2 }
+    implementation: { dom: "collect#status-dot-badge" }
+    falsePositives:
+      - A live service status, an open/closed indicator of a shop, or presence in a support widget.
+    since: "2026.12"
+
+  - id: stat-strip
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Row of number tiles under the hero
+    why: >-
+      Three or four "number + label" tiles in the first screen ("15 projects live", "8 courses", "24/7")
+      are the SaaS template's way of looking busy. Even true numbers read as filler when they answer no
+      question the visitor came with. Invented ones are covered by unsourced-stat.
+    fix: >-
+      Keep one number that the visitor cares about, next to the claim it proves, with its source or
+      date. Move the rest further down or drop it.
+    detect: >-
+      In the first `maxTop` viewport heights, at least `minItems` items in one row share a parent; each
+      holds a value of at most 10 characters (digits with an optional unit, %, +, k, h, x or a date such
+      as 28.12) and a label of at most `maxLabel` characters. Tables, navigation, footers and forms do
+      not count.
+    sources: [OWN]
+    params: { minItems: 3, maxLabel: 40, maxTop: 1.25 }
+    implementation: { dom: "collect#stat-strip" }
+    falsePositives:
+      - Dashboards, sports results, prices and opening hours, where the numbers are the content.
+    since: "2026.12"
+
+  - id: rule-of-three
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Everything comes in threes
+    why: >-
+      Three entry points, three audiences, three projects, three benefits: a page where every section
+      repeats the same group of three reads as one section copied down the page. The count follows the
+      template, not the content.
+    fix: >-
+      Let the content decide the count: two audiences, five projects, one main path. Change the shape of
+      at least one section (a list, a table, one large item).
+    detect: >-
+      Among the top-level blocks of main (articles excluded) that have a repeated group (siblings with
+      the same tag and class, digits in class names ignored, each with at least `minText` characters;
+      paragraphs and dated feed items do not count), at least `minSections` and at least `share` of
+      them have exactly three items.
+    sources: [OWN]
+    params: { minSections: 3, share: 0.6, minText: 20 }
+    implementation: { dom: "collect#rule-of-three" }
+    falsePositives:
+      - A product that really has three plans or three steps; on its own a group of three is normal.
+    since: "2026.12"
+
+  - id: tag-chips
+    kind: dom
+    severity: P3
+    confidence: low
+    title: Tech tag chips on every card
+    why: >-
+      Project or service cards that each carry a row of small chips ("Next.js", "PostgreSQL", "MIT")
+      tell the visitor what it is built with instead of what it does for them. It is the generator's
+      default portfolio card.
+    fix: >-
+      Lead each card with the result for the user. Keep the stack on the detail page, or as one line of
+      plain text for a technical audience.
+    detect: >-
+      At least `minCards` sibling cards (an element holding an h2-h4) each contain at least `minChips`
+      short text elements (at most `maxLength` characters, at most `maxHeight` px tall) with a
+      background or a border. Navigation, header, footer and forms do not count.
+    sources: [OWN]
+    params: { minCards: 3, minChips: 3, maxLength: 24, maxHeight: 36 }
+    implementation: { dom: "collect#tag-chips" }
+    falsePositives:
+      - Blogs and catalogues where tags are filters the visitor uses, and pages for developers choosing a stack.
+    since: "2026.12"
+
+  - id: placeholder-content
+    kind: dom
+    severity: P2
+    confidence: medium
+    title: Placeholder content left on the page
+    why: >-
+      Lorem ipsum, John Doe, "Your Company", example.com addresses, 555 or 123-456-7890 phone numbers and
+      a brand name repeated as its own tagline: text the generator left for someone to replace. It shows
+      that nobody read the page before it went live.
+    fix: Replace every placeholder with the real text, or remove the element.
+    detect: >-
+      Visible text outside code blocks and form labels matches one of `patterns` ("Your Company" counts only as the whole text of an element, not inside a sentence); a mailto: or tel:
+      link points at a placeholder address or number; or, in the header or footer, an element repeats
+      the text of the element just above it (3-40 characters, different tag or size).
+    sources: [OWN]
+    params:
+      patterns:
+        - "\\blorem ipsum\\b|\\bdolor sit amet\\b"
+        - "\\b(john|jane) doe\\b"
+        - "^(your company|your company name|company name|your name|your logo|your tagline|logo here|nazwa firmy|twoja firma|twoje logo)$|\\b(your company name|company name here|your name here|tagline here)\\b"
+        - "\\[(your|company|insert|tagline|nazwa|twoj|twoja)[^\\]]{0,30}\\]|\\{\\{\\s*[\\w.]+\\s*\\}\\}"
+        - "[\\w.+-]+@(example\\.(com|org|net)|test\\.com|domain\\.com|email\\.com)\\b"
+        - "\\b123[-. ]456[-. ]7890\\b|\\(555\\) ?\\d{3}[-. ]\\d{4}|\\+48 ?123 ?456 ?789\\b|\\b000[ -]000[ -]000\\b"
+    implementation: { dom: "collect#placeholder-content" }
+    falsePositives:
+      - Documentation that explains placeholders in prose (put the examples in code blocks, which are skipped).
+    since: "2026.12"
+
+  - id: english-slogan
+    kind: dom
+    severity: P3
+    confidence: low
+    title: English slogan as the headline of a non-English page
+    why: >-
+      "Solo AI software factory" or "Build smarter, ship faster" as the h1 of a Polish page: a tagline
+      in the model's default language that says how the product feels, not what the visitor gets.
+    fix: Write the headline in the visitor's language and name the result they get.
+    detect: >-
+      The page declares a non-English lang, and its h1 is ASCII only, has 2 to `maxWords` words and at
+      least `minShare` of them are on the `words` list of common English and startup words.
+    sources: [OWN]
+    params:
+      maxWords: 8
+      minShare: 0.6
+      words: [the, a, an, and, or, for, with, your, our, we, you, to, of, in, on, by, is, are, be, more, less, better, faster, smarter, simple, build, built, ship, make, made, grow, scale, launch, create, design, code, software, app, apps, web, digital, studio, factory, lab, labs, solutions, platform, agency, startup, product, products, ai, powered, future, next, smart, solo, creative, growth, marketing, cloud, data, tools, way, new, one, all, everything, work, team, teams]
+    implementation: { dom: "collect#english-slogan" }
+    falsePositives:
+      - A brand name in English used as the h1, or a page whose audience is international while lang is wrong.
+    since: "2026.12"

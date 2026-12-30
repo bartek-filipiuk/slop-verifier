@@ -21,3 +21,11 @@ test('new / fixed / kept by rule + location; source keyed by text so line shifts
   assert.deepEqual(d.kept.map((e) => e.where), ['a.css:9'])
   assert.match(diffToMarkdown(d), /## Fixed \(2\)/)
 })
+
+test('evidence that gets an exception is accepted, not fixed', () => {
+  const ev = { via: 'dom', url: 'https://x.test/', selector: '.stats', actual: '3 tiles' }
+  const d = diffReports(report([f('stat-strip', 'P3', [ev])]), report([f('stat-strip', 'P3', [{ ...ev, exception: 'numbers from the CMS' }])]))
+  assert.deepEqual([d.fixed.length, d.kept.length, d.accepted.length], [0, 0, 1])
+  assert.equal(d.accepted[0].reason, 'numbers from the CMS')
+  assert.match(diffToMarkdown(d), /## Accepted by an exception \(1\)[\s\S]*numbers from the CMS/)
+})

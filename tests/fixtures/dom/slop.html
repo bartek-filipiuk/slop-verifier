@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Slop fixture</title><style>
+<html lang="pl"><head><meta charset="utf-8"><title>Slop fixture</title><style>
 @font-face { font-family: "Broken Face"; src: url(data:font/woff2;base64,AAAAAAAA) format("woff2"); }
 body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #fbf8f1; }
 main > section { padding: 96px 32px; position: relative; }
@@ -18,8 +18,8 @@ h1 em { font-family: Georgia, serif; font-style: italic; }
 .stat { font-size: 48px; font-weight: 700; padding: 16px; width: 200px; }
 .btn { background: #6366f1; color: #fff; padding: 12px 20px; display: inline-block; width: 160px; height: 90px; }
 .mono, .reveal { font-family: "IBM Plex Mono", monospace; }
-.sys, .card h3 { font-family: Arial, sans-serif; }
-.card p, .label { font-family: Poppins, sans-serif; }
+.sys, .card h3, .proj h3, .proj p, .chip { font-family: Arial, sans-serif; }
+.card p, .label, .who, .item { font-family: Poppins, sans-serif; }
 .label { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin: 0; }
 .broken { font-family: "Broken Face", serif; }
 .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -27,9 +27,15 @@ h1 em { font-family: Georgia, serif; font-style: italic; }
 .bento .w2 { grid-column: span 2; } .bento .w3 { grid-column: span 3; }
 .neon { text-shadow: 0 0 24px #ff00ff; }
 .stripe { border: 1px solid #ddd; border-left: 6px solid #6366f1; border-radius: 12px; padding: 16px; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; text-transform: uppercase; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+.stats { display: flex; gap: 32px; } .stats > div { font-size: 14px; }
+.caret::after { content: ""; display: inline-block; width: 12px; height: 28px; background: #111; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.chip { display: inline-block; padding: 2px 8px; background: #eef; font-size: 12px; margin-right: 4px; }
 .avatar { width: 48px; height: 48px; border-radius: 50%; background: #ddd; display: flex; align-items: center; justify-content: center; }
 </style></head><body><main>
-<section class="grad"><div class="blob"></div><span class="pill">Nowość w mieście</span><h1>Transform your <em>smile</em> today</h1><p>Welcome to the future of dentistry.</p><a class="btn" href="#">Dowiedz się więcej</a></section>
+<section class="grad"><div class="blob"></div><span class="pill">Nowość w mieście</span><span class="live"><span class="dot"></span>Now in beta</span><h1>Transform your <em>smile</em> with smart AI</h1><div class="stats"><div><b>15</b> projects live</div><div><b>8</b> courses</div><div><b>24/7</b> support</div></div><p>Welcome to the future of dentistry.</p><a class="btn" href="#">Dowiedz się więcej</a></section>
 <section><p class="label">01 / Benefits</p><h2>Why us ✨</h2><div class="cards">
 <div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Fast</h3><p>We are fast.</p></div>
 <div class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg><h3>Cheap</h3><p>We are cheap.</p></div>
@@ -44,4 +50,12 @@ h1 em { font-family: Georgia, serif; font-style: italic; }
 <div class="avatar">AK</div><div class="avatar">MN</div>
 <div class="reveal">1</div><div class="reveal">2</div><div class="reveal">3</div><div class="reveal">4</div>
 <div class="reveal">5</div><div class="reveal">6</div><div class="reveal">7</div><div class="reveal">8</div></section>
+<section><p class="label">05 / Log</p><h2 class="caret">Build log</h2><p><span>~/build-log</span></p><form><span>$</span><input aria-label="email"></form>
+<div><div class="item">Watch how I build things in public</div><div class="item">Take a ready starter for your client</div><div class="item">Learn the process step by step here</div></div></section>
+<section><p class="label">06 / Work</p><h2>Recent work</h2><div>
+<div class="proj"><h3>Audit</h3><span class="chip">Node.js</span><span class="chip">Semgrep</span><span class="chip">MIT</span><p>Checks the code and writes a report.</p></div>
+<div class="proj"><h3>Agent audit</h3><span class="chip">Bash</span><span class="chip">MCP</span><span class="chip">Linux</span><p>Shows what an agent can take away.</p></div>
+<div class="proj"><h3>Guardian</h3><span class="chip">Next.js</span><span class="chip">Postgres</span><span class="chip">Docker</span><p>Watches the sites of your clients.</p></div>
+</div></section>
+<section><p class="label">07 / Who</p><h2>Who it is for</h2><div><div class="who">Lorem ipsum dolor sit amet, consectetur</div><div class="who">Solo developers with short time windows</div><div class="who">Small agencies that want a solid start</div></div></section>
 </main></body></html>

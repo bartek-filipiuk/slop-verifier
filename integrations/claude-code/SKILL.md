@@ -38,6 +38,14 @@ mean the page was made by AI.
      ```
    - **P3**: read and consider; no action required.
    The rule catalogue with fixes is in [reference/rules.md](reference/rules.md).
+   - **Let the person decide** what is taste. Write a review file, show it, and apply what they marked:
+     ```bash
+     npx slop-verifier review .slop/report.json --out .slop/review.yaml
+     # they set decision: fix | keep (keep needs a reason; scope: element or rule)
+     npx slop-verifier review --apply .slop/review.yaml --todo .slop/fix.md
+     ```
+     Never fill in `keep` or a reason yourself: a kept finding is their decision. Work through
+     `.slop/fix.md`.
 3. **Run the manual rubric** (8 dimensions, 0-2 each; see `rules/rubric.yaml` in the package).
    Start from `npx slop-verifier rubric --template > rubric.json`, answer every question, then
    `npx slop-verifier rubric --answers rubric.json --merge .slop/report.json --out .slop/report.rubric.json`.

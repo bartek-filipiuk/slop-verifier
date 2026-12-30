@@ -3,20 +3,24 @@
  * slop-verifier <url|dir|file.html|-> [options]
  * slop-verifier diff before.json after.json [--format md|json]
  * slop-verifier rubric --template | --answers answers.json [--merge report.json] [--out file]
+ * slop-verifier review report.json [--out review.yaml] | --apply review.yaml [--config file] [--todo fix.md]
  *
  * Exit codes: 0 = nothing at or above --fail-on, 2 = findings at or above --fail-on,
  * 1 = configuration, input or render error.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { parse as parseYaml } from 'yaml'
+import { findConfig } from './config.js'
 import { diffReports, diffToMarkdown } from './diff.js'
 import { verify } from './index.js'
 import { VERSION } from './meta.js'
 import { toJson } from './reporters/json.js'
 import { toMarkdown } from './reporters/markdown.js'
 import { toSarif } from './reporters/sarif.js'
+import { addExceptions, fixChecklist, readDecisions, reviewTemplate } from './review.js'
 import { loadRubric, rubricTemplate, scoreRubric } from './rubric.js'
 
 const HELP = `slop-verifier ${VERSION}: flags generic, template-like "AI slop" patterns in web pages.
@@ -27,6 +31,13 @@ Usage
   slop-verifier diff <before.json> <after.json> [--format md|json]
   slop-verifier rubric --template
   slop-verifier rubric --answers <answers.json> [--merge <report.json>] [--out <file>]
+  slop-verifier review <report.json> [--out review.yaml]
+  slop-verifier review --apply <review.yaml> [--config <file>] [--todo <fix.md>]
+
+Review
+  review <report.json>  write a review file: mark each open finding fix or keep (keep needs a reason)
+  review --apply        keep → exceptions in the config (created as slop.config.yaml if there is none),
+                        fix → a markdown checklist (stdout or --todo); applying twice adds nothing twice
 
 Targets
   https://…            render in Chromium (needs the optional playwright peer dependency)
@@ -66,6 +77,37 @@ async function main(argv) {
     const [a, b] = positionals.map((p) => JSON.parse(readFileSync(p, 'utf8')))
     const d = diffReports(a, b)
     process.stdout.write(values.format === 'json' ? `${JSON.stringify(d, null, 2)}\n` : diffToMarkdown(d))
+    return
+  }
+  if (argv[0] === 'review') {
+    const { values, positionals } = parseArgs({ args: argv.slice(1), allowPositionals: true, options: { apply: { type: 'string' }, out: { type: 'string' }, config: { type: 'string' }, todo: { type: 'string' } } })
+    if (!values.apply) {
+      if (positionals.length !== 1) return fail('review needs one report.json (or --apply <review.yaml>)')
+      const text = reviewTemplate(JSON.parse(await readFile(positionals[0], 'utf8')))
+      if (values.out) {
+        if (existsSync(values.out)) return fail(`${values.out} exists; it may hold decisions. Remove it or pick another --out`)
+        await writeFile(values.out, text)
+        process.stdout.write(`review file → ${values.out}\n`)
+      } else process.stdout.write(text)
+      return
+    }
+    const review = parseYaml(await readFile(values.apply, 'utf8'))
+    const { exceptions, fix, keep, undecided } = readDecisions(review)
+    let note = ''
+    if (exceptions.length) {
+      const file = values.config ?? findConfig() ?? 'slop.config.yaml'
+      if (/\.(m?js)$/.test(file)) {
+        process.stdout.write(`# ${file} is code, so it is not edited. Add these to its exceptions:\n${JSON.stringify(exceptions, null, 2)}\n`)
+        return fail(`add the exceptions to ${file} by hand`)
+      }
+      const { text, added } = addExceptions(existsSync(file) ? await readFile(file, 'utf8') : '', file.endsWith('.json') ? 'json' : 'yaml', exceptions)
+      if (added) await writeFile(file, text)
+      note = ` → ${added} new exception${added === 1 ? '' : 's'} in ${file}${added < exceptions.length ? ` (${exceptions.length - added} already there)` : ''}`
+    }
+    const todo = fixChecklist(fix, review.target)
+    if (values.todo && todo) await writeFile(values.todo, todo)
+    else if (todo) process.stdout.write(todo)
+    process.stderr.write(`keep ${keep.length}${note} · fix ${fix.length}${values.todo && todo ? ` → ${values.todo}` : ''} · undecided ${undecided.length}\n`)
     return
   }
   if (argv[0] === 'rubric') {

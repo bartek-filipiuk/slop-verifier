@@ -5,9 +5,9 @@ import { loadPreset, loadRuleset, loadSources, applyPreset } from '../src/rulese
 
 const ruleset = loadRuleset()
 
-test('ruleset: versioned, 29 rules, unique ids, complete fields', () => {
+test('ruleset: versioned, 36 rules, unique ids, complete fields', () => {
   assert.match(ruleset.rulesetVersion, /^\d{4}\.\d{2}$/)
-  assert.equal(ruleset.rules.length, 29)
+  assert.equal(ruleset.rules.length, 36)
   const ids = ruleset.rules.map((r) => r.id)
   assert.equal(new Set(ids).size, ids.length)
   for (const r of ruleset.rules) {
@@ -19,8 +19,8 @@ test('ruleset: versioned, 29 rules, unique ids, complete fields', () => {
 test('severity table matches the design: banned-font is the only P1 by default', () => {
   const by = (sev) => ruleset.rules.filter((r) => r.severity === sev).map((r) => r.id).sort()
   assert.deepEqual(by('P1'), ['banned-font'])
-  assert.deepEqual(by('P2'), ['accent-word', 'cliche-copy', 'default-palette', 'emoji-icon', 'eyebrow-pill', 'font-not-loaded', 'glassmorphism', 'gradient-text', 'icon-card-grid', 'purple-gradient', 'section-label', 'system-font-only', 'template-font', 'trusted-by', 'unsourced-stat'])
-  assert.equal(by('P3').length, 13)
+  assert.deepEqual(by('P2'), ['accent-word', 'cliche-copy', 'default-palette', 'emoji-icon', 'eyebrow-pill', 'font-not-loaded', 'glassmorphism', 'gradient-text', 'icon-card-grid', 'placeholder-content', 'purple-gradient', 'section-label', 'system-font-only', 'template-font', 'trusted-by', 'unsourced-stat'])
+  assert.equal(by('P3').length, 19)
 })
 
 test('every source key exists and every public source has an https URL', () => {

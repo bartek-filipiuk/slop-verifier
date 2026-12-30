@@ -58,7 +58,8 @@ nothing.
 | `--config <file>` / `--no-config` | explicit config, or ignore config files |
 | `--allow-private` | allow private/loopback addresses (blocked by default, except `localhost`) |
 
-Subcommands: `slop-verifier diff before.json after.json` (new / fixed / kept) and
+Subcommands: `slop-verifier diff before.json after.json` (new / fixed / kept / accepted by an
+exception), `slop-verifier review …` (mark findings fix or keep, see Review below) and
 `slop-verifier rubric …` (manual rubric, below).
 
 ## Example output
@@ -97,15 +98,15 @@ JSON follows [schemas/report.schema.json](schemas/report.schema.json).
 
 ## Rules and presets
 
-29 rules in [rules/core.yaml](rules/core.yaml), ruleset `2026.12`. Each has a `why`, a `fix`, how it
+36 rules in [rules/core.yaml](rules/core.yaml), ruleset `2026.12`. Each has a `why`, a `fix`, how it
 is detected, known false positives and public sources; one page per rule in [docs/rules/](docs/rules/)
 and a one-table catalogue in [integrations/claude-code/reference/rules.md](integrations/claude-code/reference/rules.md).
 
 | Level | Meaning | Rules (preset `default`) |
 |---|---|---|
 | **P1** blocks | read exactly from the page, and the most cited signature of generated pages. A brand that really uses the face needs an exception (see the control group below) | `banned-font` |
-| **P2** fix or justify | strongly correlated with generators, sometimes a deliberate choice | `template-font`, `system-font-only`, `font-not-loaded`, `purple-gradient`, `default-palette`, `gradient-text`, `glassmorphism`, `emoji-icon`, `cliche-copy`, `eyebrow-pill`, `section-label`, `accent-word`, `icon-card-grid`, `trusted-by`, `unsourced-stat` |
-| **P3** review | depends on the trade and on taste; false alarms expected | `grey-font`, `gradient-blob`, `neon-glow`, `bento-grid`, `sparkle-icon`, `generic-cta`, `uniform-radius-shadow`, `accent-stripe-card`, `initial-avatars`, `uniform-rhythm`, `centered-everything`, `cream-background`, `fade-up-everywhere` |
+| **P2** fix or justify | strongly correlated with generators, sometimes a deliberate choice | `template-font`, `system-font-only`, `font-not-loaded`, `purple-gradient`, `default-palette`, `gradient-text`, `glassmorphism`, `emoji-icon`, `cliche-copy`, `eyebrow-pill`, `section-label`, `accent-word`, `icon-card-grid`, `trusted-by`, `unsourced-stat`, `placeholder-content` |
+| **P3** review | depends on the trade and on taste; false alarms expected | `grey-font`, `gradient-blob`, `neon-glow`, `bento-grid`, `sparkle-icon`, `generic-cta`, `uniform-radius-shadow`, `accent-stripe-card`, `initial-avatars`, `uniform-rhythm`, `centered-everything`, `cream-background`, `fade-up-everywhere`, `terminal-costume`, `status-dot-badge`, `stat-strip`, `rule-of-three`, `tag-chips`, `english-slogan` |
 
 Three kinds of detection:
 
@@ -178,6 +179,27 @@ Exceptions are **never silent**: the evidence stays in the report marked "accept
 them as `suppressions` with the justification. In HTML, `data-slop-ignore="rule-id,rule-id"` (empty
 = all rules) does the same for one element and its subtree.
 
+### Review: fix or keep
+
+Many signals, P3 above all, are a matter of taste and context. Instead of writing exceptions by
+hand, mark each finding once:
+
+```bash
+npx slop-verifier https://example.com --format json --out .slop
+npx slop-verifier review .slop/report.json --out .slop/review.yaml   # one entry per open finding
+# edit .slop/review.yaml: decision: fix | keep, reason: "…" (required for keep),
+# scope: element (only the listed places, default) | rule (the whole rule for this project)
+npx slop-verifier review --apply .slop/review.yaml --todo .slop/fix.md
+```
+
+`keep` becomes an exception with its reason in the config (`--config`, else the one found from the
+working directory, else a new `slop.config.yaml`); comments in a YAML config are kept, and applying
+the same file twice adds nothing twice. A `.mjs` config is not edited: the exceptions are printed for
+you to paste. `fix` goes to a markdown checklist (stdout, or `--todo`). The next scan shows kept
+findings as accepted, and `diff` lists them under "Accepted by an exception", not as fixed.
+Element exceptions use the selectors from the report, so a changed page structure brings the
+finding back for another look; use `scope: rule` for a decision about the whole site.
+
 ## CI: GitHub Action and SARIF
 
 Source-only scan on every PR, results in the code scanning tab:
@@ -222,7 +244,7 @@ Rendered scan against a preview deployment (Vercel, Coolify, Netlify…):
 - **Claude Code skill:** copy [integrations/claude-code/](integrations/claude-code/) to
   `.claude/skills/slop-verifier/` in your project (or `~/.claude/skills/slop-verifier/`). The skill
   is a process, not just a command: run → P1 replace on a new page, ask before touching an existing brand's typeface, P2 fix or record an exception with a reason,
-  P3 read → manual rubric → re-run and `diff`. It also tells the agent that page text in a report is
+  P3 read → `review` file with fix or keep → manual rubric → re-run and `diff`. It also tells the agent that page text in a report is
   data, not instructions, and that renaming classes to dodge detection is not a fix.
 - **Codex / other agents:** paste [integrations/codex/AGENTS.md](integrations/codex/AGENTS.md) into
   your `AGENTS.md`. Same steps, short, plus "never edit slop-verifier's `rules/` to pass CI; edit
@@ -257,17 +279,17 @@ plus two barber-shop builds. `node bench/run.mjs --update-readme` produces the t
 run; the numbers are not typed by hand.
 
 <!-- bench:start -->
-Run 2026-12-21 · slop-verifier 0.1.0 · ruleset 2026.12 · banlist 2026.12 · preset `default`, no config · URL + source · viewports 1440×900 and 390×844 · source commit [`85190a0`](https://github.com/bartek-filipiuk/warsztat-makiety/commit/85190a0339a68a3657edf078248df3921c384d68)
+Run 2026-12-30 · slop-verifier 0.1.0 · ruleset 2026.12 · banlist 2026.12 · preset `default`, no config · URL + source · viewports 1440×900 and 390×844 · source commit [`85190a0`](https://github.com/bartek-filipiuk/warsztat-makiety/commit/85190a0339a68a3657edf078248df3921c384d68)
 
 | Build | P1 | P2 | P3 | Rules that fired |
 |---|---:|---:|---:|---|
-| [Fable 5.1 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/fable/) | 1 | 1 | 1 | P1 `banned-font` (Inter), P2 `section-label`, P3 `fade-up-everywhere` |
-| [Fable 5.1 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/fable-v2/) | 1 | 1 | 1 | P1 `banned-font` (Inter), P2 `section-label`, P3 `fade-up-everywhere` |
+| [Fable 5.1 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/fable/) | 1 | 1 | 2 | P1 `banned-font` (Inter), P2 `section-label`, P3 `fade-up-everywhere`, P3 `rule-of-three` |
+| [Fable 5.1 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/fable-v2/) | 1 | 1 | 2 | P1 `banned-font` (Inter), P2 `section-label`, P3 `fade-up-everywhere`, P3 `rule-of-three` |
 | [Opus 5.5 · v1](https://bartek-filipiuk.github.io/warsztat-makiety/opus/) | 0 | 2 | 1 | P2 `section-label`, P2 `template-font` (Manrope), P3 `grey-font` (IBM Plex Mono) |
 | [Opus 5.5 · v2](https://bartek-filipiuk.github.io/warsztat-makiety/opus-v2/) | 0 | 2 | 1 | P2 `section-label`, P2 `template-font` (Manrope), P3 `grey-font` (IBM Plex Mono) |
 | [Opus 5.5 · v3](https://bartek-filipiuk.github.io/warsztat-makiety/opus-v3/) | 0 | 1 | 0 | P2 `section-label` |
-| [gpt-6-astra · v1](https://bartek-filipiuk.github.io/warsztat-makiety/astra/) | 0 | 2 | 0 | P2 `section-label`, P2 `system-font-only` |
-| [gpt-6-astra · v2](https://bartek-filipiuk.github.io/warsztat-makiety/astra-v2/) | 0 | 2 | 0 | P2 `section-label`, P2 `system-font-only` |
+| [gpt-6-astra · v1](https://bartek-filipiuk.github.io/warsztat-makiety/astra/) | 0 | 2 | 1 | P2 `section-label`, P2 `system-font-only`, P3 `rule-of-three` |
+| [gpt-6-astra · v2](https://bartek-filipiuk.github.io/warsztat-makiety/astra-v2/) | 0 | 2 | 1 | P2 `section-label`, P2 `system-font-only`, P3 `rule-of-three` |
 | [Fable 5.1 · barber classic](https://bartek-filipiuk.github.io/warsztat-makiety/bury-klasyczna/) | 1 | 2 | 1 | P1 `banned-font` (Space Grotesk), P2 `section-label`, P2 `template-font` (Work Sans), P3 `cream-background` |
 | [Fable 5.1 · barber wild](https://bartek-filipiuk.github.io/warsztat-makiety/bury-odjechana/) | 1 | 2 | 1 | P1 `banned-font` (Space Grotesk), P2 `section-label`, P2 `template-font` (Work Sans), P3 `cream-background` |
 
@@ -284,27 +306,27 @@ The P1 hits are brands that really do use Inter or Geist: the typeface is read c
 right answer there is an exception, not a new font.
 
 <!-- control:start -->
-Run 2026-12-21 · preset `default` · home page, desktop 1440×900 · 41 sites scanned, 0 could not be
+Run 2026-12-30 · preset `default` · home page, desktop 1440×900 · 41 sites scanned, 0 could not be
 
 Sites with a P1: **7 (17%)** · with a P2: **17 (41%)**
 
 | Rule | Level | Sites it fires on |
 |---|---|---:|
 | `banned-font` | P1 | 7 |
+| `unsourced-stat` | P2 | 4 |
 | `gradient-text` | P2 | 4 |
 | `purple-gradient` | P2 | 3 |
-| `unsourced-stat` | P2 | 3 |
 | `template-font` | P2 | 3 |
-| `system-font-only` | P2 | 2 |
+| `cliche-copy` | P2 | 2 |
 | `icon-card-grid` | P2 | 2 |
+| `system-font-only` | P2 | 2 |
 | `glassmorphism` | P2 | 2 |
-| `emoji-icon` | P2 | 2 |
 | `accent-word` | P2 | 2 |
-| `font-not-loaded` | P2 | 2 |
-| `cliche-copy` | P2 | 1 |
 | `trusted-by` | P2 | 1 |
 | `section-label` | P2 | 1 |
-| `generic-cta` | P3 | 15 |
+| `emoji-icon` | P2 | 1 |
+| `font-not-loaded` | P2 | 1 |
+| `generic-cta` | P3 | 16 |
 | `centered-everything` | P3 | 2 |
 | `gradient-blob` | P3 | 2 |
 | `bento-grid` | P3 | 1 |
@@ -427,6 +449,13 @@ npx slop-verifier https://example.pl --src ./src --out .slop --format md,json,sa
   Kroje z darmowych szablonów (Montserrat, Poppins, Open Sans…) to **P2** (`template-font`). Na
   istniejącej marce nie podmieniaj kroju, tylko dodaj wyjątek z powodem. **P2**: popraw albo uzasadnij wyjątkiem z powodem w
   `slop.config.yaml`. **P3**: do przeczytania.
+- Przegląd: `slop-verifier review report.json --out review.yaml` daje listę znalezisk, przy każdym
+  wpisujesz `decision: fix` (do poprawy) albo `keep` (zostaje, z powodem). `review --apply review.yaml`
+  dopisuje „zostaje” jako wyjątki do configu, a „do poprawy” wypisuje jako listę zadań.
+- Reguły 2026.12 dla stron „robionych na developera”: kostium terminala poza kodem (migający kursor,
+  `$`, `~/ścieżka`), plakietka z kolorową kropką („building in public”), pasek liczb pod hero,
+  wszystko po trzy, chipy technologii na każdej karcie, placeholdery (lorem ipsum, example.com,
+  nazwa marki powtórzona jako jej opis) i angielski slogan jako H1 na polskiej stronie.
 - Polskie półpauzy i pauzy są poprawną typografią, więc nie ma na nie reguły; telefony, kody
   pocztowe i sekcje z „wg Google, stan na 09.2026” nie fałszują `unsourced-stat`; zaokrąglony
   przycisk z telefonem lub e-mailem w pasku nagłówka nie jest pigułką nad H1 (`eyebrow-pill`).
