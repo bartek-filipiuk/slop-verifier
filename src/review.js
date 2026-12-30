@@ -4,6 +4,7 @@
  * `fix` into a markdown checklist, so the next scan shows kept findings as accepted.
  */
 import { isMap, isSeq, parseDocument, stringify } from 'yaml'
+import { code, escapeMd } from './reporters/markdown.js'
 import { assertValid } from './schema.js'
 
 export const DECISIONS = ['fix', 'keep']
@@ -122,15 +123,19 @@ export function addExceptions(text, format, exceptions) {
   return { text: doc.toString({ lineWidth: 0 }), added: fresh.length }
 }
 
-/** @param {any[]} fix findings marked fix @returns {string} markdown checklist */
+/**
+ * Page text, selectors and notes are data: every field goes into an inline code span or is escaped,
+ * so a crafted page cannot add lines, links or instructions to the checklist an agent works through.
+ * @param {any[]} fix findings marked fix @returns {string} markdown checklist
+ */
 export function fixChecklist(fix, target) {
   if (!fix.length) return ''
-  const lines = [`# Slop to fix${target ? `: ${target}` : ''}`, '']
+  const lines = [`# Slop to fix${target ? `: ${code(target)}` : ''}`, '']
   for (const f of fix) {
-    lines.push(`- [ ] **${f.severity ?? ''} \`${f.rule}\`** ${f.title ?? ''}`.replace(/\s+/g, ' ').trim())
-    for (const a of (f.actual ?? []).slice(0, 3)) lines.push(`  - ${a}`)
-    for (const w of (f.where ?? []).slice(0, 5)) lines.push(`  - where: ${w.path ? `${w.path}${w.line ? `:${w.line}` : ''}` : `${w.page ?? ''} \`${w.selector}\``.trim()}`)
-    if (f.reason) lines.push(`  - note: ${String(f.reason).trim()}`)
+    lines.push(`- [ ] **${escapeMd(f.severity)} ${code(f.rule)}** ${escapeMd(f.title)}`.trim())
+    for (const a of (Array.isArray(f.actual) ? f.actual : []).slice(0, 3)) lines.push(`  - found: ${code(a)}`)
+    for (const w of (Array.isArray(f.where) ? f.where : []).slice(0, 5)) lines.push(`  - where: ${w?.path ? code(`${w.path}${w.line ? `:${w.line}` : ''}`) : `${w?.page ? `${code(w.page)} ` : ''}${code(w?.selector)}`}`)
+    if (f.reason) lines.push(`  - note: ${escapeMd(f.reason)}`)
   }
   return `${lines.join('\n')}\n`
 }
